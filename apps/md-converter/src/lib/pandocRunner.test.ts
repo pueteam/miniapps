@@ -54,9 +54,20 @@ describe('pandocRunner', () => {
     expect(args).toContain('--to=epub3');
     expect(args).toContain('--metadata-file=metadata.yaml');
     expect(args).toContain('--css=epub.css');
-    expect(args).toContain('--toc');
+    expect(args.filter((arg) => arg === '--toc')).toEqual(['--toc']);
+    expect(args.filter((arg) => arg.startsWith('--toc-depth='))).toEqual(['--toc-depth=3']);
     expect(args).toContain('--epub-cover-image=portada_final.png');
     expect(args).toContain('book.epub');
+  });
+
+  test('keeps the default epub toc depth when the toc is disabled', () => {
+    const args = buildArgs({
+      conversionMode: 'markdown-to-epub',
+      toc: false
+    });
+
+    expect(args).not.toContain('--toc');
+    expect(args.filter((arg) => arg.startsWith('--toc-depth='))).toEqual(['--toc-depth=3']);
   });
 
   test('builds docx arguments with reference-doc and toc options', () => {

@@ -1,11 +1,11 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { isAnydocMode } from '../lib/anydoc';
 import { runAnydocInWorker } from '../lib/anydocClient';
 import { getConversionModeDefinition } from '../lib/conversionModes';
 import { downloadBlob, slugify } from '../lib/download';
 import { buildMetadataYaml } from '../lib/epubMetadata';
 import { getBaseFilename, isAcceptedFile, toBinaryInput } from '../lib/fileUtils';
-import type { ConversionMode } from '../lib/types';
+import type { ConversionMode, WorkerJobResult } from '../lib/types';
 import { runPandocInWorker } from '../lib/workerClient';
 
 interface UseConversionHandlerProps {
@@ -23,6 +23,7 @@ interface UseConversionHandlerProps {
   splitLevel: number;
   mathRendering: string;
   highlightStyle: string;
+  onMarkdownResult: (markdown: string, outputFilename: string) => void;
   setLogs: (logs: string) => void;
   setError: (error: string) => void;
 }
@@ -37,11 +38,15 @@ export function useConversionHandler(props: UseConversionHandlerProps): UseConve
   const [isRunning, setIsRunning] = useState(false);
   const [statusState, setStatusState] = useState<'idle' | 'running' | 'success' | 'error'>('idle');
 
+  useEffect(() => {
+    setStatusState('idle');
+  }, [props.conversionMode]);
+
   const handleGenerate = async () => {
     const {
       conversionMode, markdown, sourceFile, coverFile, referenceDoc,
       css, title, author, lang, toc, tocDepth, splitLevel,
-      mathRendering, highlightStyle, setLogs, setError,
+      mathRendering, highlightStyle, onMarkdownResult, setLogs, setError,
     } = props;
 
     const modeDefinition = getConversionModeDefinition(conversionMode);
@@ -75,6 +80,7 @@ export function useConversionHandler(props: UseConversionHandlerProps): UseConve
 
     try {
       const sourceBinary = await toBinaryInput(sourceFile);
+      let result: WorkerJobResult;
       if (isAnydocMode(conversionMode)) {
         if (!sourceBinary) {
           setError('Selecciona un archivo compatible antes de convertir.');
@@ -83,42 +89,41 @@ export function useConversionHandler(props: UseConversionHandlerProps): UseConve
           return;
         }
 
-        const result = await runAnydocInWorker({
+        result = await runAnydocInWorker({
           bytes: sourceBinary.bytes,
           filename: sourceBinary.name,
           outputBasename: slugify(getBaseFilename(sourceBinary.name)) || 'document'
         });
+      } else {
+        const cover = await toBinaryInput(coverFile);
+        const referenceDocBinary = await toBinaryInput(referenceDoc);
+        const metadataYaml = buildMetadataYaml({ title, author, lang });
 
-        downloadBlob(new Blob([new Uint8Array(result.outputBytes)], { type: result.mimeType }), result.outputFilename);
-        setLogs(result.logs || `Archivo generado correctamente → ${result.outputFilename}`);
-        setStatusState('success');
-        return;
+        result = await runPandocInWorker({
+          conversionMode,
+          markdown,
+          sourceFile: sourceBinary,
+          outputBasename: sourceBinary
+            ? slugify(getBaseFilename(sourceBinary.name)) || 'document'
+            : (slugify(title) || 'book'),
+          css,
+          metadataYaml,
+          toc,
+          tocDepth,
+          splitLevel,
+          cover,
+          referenceDoc: referenceDocBinary,
+          mathRendering,
+          highlightStyle,
+          wasmBytes: null
+        });
       }
 
-      const cover = await toBinaryInput(coverFile);
-      const referenceDocBinary = await toBinaryInput(referenceDoc);
-      const metadataYaml = buildMetadataYaml({ title, author, lang });
-
-      const result = await runPandocInWorker({
-        conversionMode,
-        markdown,
-        sourceFile: sourceBinary,
-        outputBasename: sourceBinary
-          ? slugify(getBaseFilename(sourceBinary.name)) || 'document'
-          : (slugify(title) || 'book'),
-        css,
-        metadataYaml,
-        toc,
-        tocDepth,
-        splitLevel,
-        cover,
-        referenceDoc: referenceDocBinary,
-        mathRendering,
-        highlightStyle,
-        wasmBytes: null
-      });
-
-      downloadBlob(new Blob([new Uint8Array(result.outputBytes)], { type: result.mimeType }), result.outputFilename);
+      const bytes = new Uint8Array(result.outputBytes);
+      if (modeDefinition.outputFormat === 'markdown') {
+        onMarkdownResult(new TextDecoder().decode(bytes), result.outputFilename);
+      }
+      downloadBlob(new Blob([bytes], { type: result.mimeType }), result.outputFilename);
       setLogs(result.logs || `Archivo generado correctamente → ${result.outputFilename}`);
       setStatusState('success');
     } catch (err) {

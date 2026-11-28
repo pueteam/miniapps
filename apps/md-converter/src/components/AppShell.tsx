@@ -9,7 +9,7 @@ export function AppShell({
     <div class="app-shell">
       <header class="app-shell__header">
         <section class="hero-compact" aria-labelledby="converter-title">
-          <h2 id="converter-title">{appConfig.title}</h2>
+          <h1 id="converter-title">Convierte Markdown con {appConfig.title}</h1>
           <p>{appConfig.description}</p>
         </section>
         <InstallButton />

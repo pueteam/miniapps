@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { AppShell } from '../components/AppShell';
+import { IconDownload, IconFile, IconLoading, IconSettings, IconStatus } from '../components/Icons';
+import { SettingsModal } from '../components/SettingsModal';
 import { useLocalStorage } from '../hooks/useLocalStorage';
 import { STORAGE_PREFIX } from '../lib/constants';
 import {
@@ -8,6 +10,7 @@ import {
   getConversionModeDefinition,
   type ConversionMode,
 } from '../lib/conversionModes';
+import { downloadBlob } from '../lib/download';
 import { isAcceptedFile, readTextFile } from '../lib/fileUtils';
 import { getModeConfig } from '../lib/modeConfig';
 import { registerSW } from './registerSW';
@@ -15,179 +18,24 @@ import { sampleCss, sampleMarkdown } from './sampleContent';
 import { useConfigManager } from './useConfigManager';
 import { useConversionHandler } from './useConversionHandler';
 
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
-}
+const modeGroups = [
+  { label: 'Desde Markdown', modes: CONVERSION_MODES.filter(mode => mode.sourceKind === 'markdown') },
+  { label: 'Hacia Markdown', modes: CONVERSION_MODES.filter(mode => mode.outputFormat === 'markdown') },
+];
 
-function IconFile() {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.5"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    >
-      <path d="M4 2h6l3 3v9H4V2z" />
-      <path d="M10 2v3h3" />
-      <path d="M6.5 8.5h4" />
-      <path d="M6.5 11h4" />
-    </svg>
-  );
-}
+type MarkdownResult = { mode: ConversionMode; filename: string };
+const sizeFormatter = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 });
 
-function IconMetadata() {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.5"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    >
-      <rect x="1.5" y="1.5" width="13" height="13" rx="2" />
-      <line x1="4.5" y1="5.5" x2="11.5" y2="5.5" />
-      <line x1="4.5" y1="8" x2="9" y2="8" />
-      <line x1="4.5" y1="10.5" x2="10" y2="10.5" />
-    </svg>
-  );
-}
-
-function IconMarkdown() {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.5"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    >
-      <rect x="1" y="2.5" width="14" height="11" rx="2" />
-      <path d="M4 10V6l2 2 2-2v4" />
-      <path d="M11 10V6" />
-      <path d="M9.5 8.5L11 10l1.5-1.5" />
-    </svg>
-  );
-}
-
-function IconCss() {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.5"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    >
-      <path d="M2 2l1 11 5 1.5L13 13l1-11H2z" />
-      <path d="M5.5 6.5h5" />
-      <path d="M5.5 9.5h3.5" />
-    </svg>
-  );
-}
-
-function IconStatus() {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.5"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    >
-      <circle cx="8" cy="8" r="6.5" />
-      <path d="M8 5v3.5l2 1.5" />
-    </svg>
-  );
-}
-
-function IconSettings() {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.5"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    >
-      <circle cx="8" cy="8" r="1.75" />
-      <path d="M8 2.25v1.5" />
-      <path d="M8 12.25v1.5" />
-      <path d="M12.07 3.93l-1.06 1.06" />
-      <path d="M4.99 11.01l-1.06 1.06" />
-      <path d="M13.75 8h-1.5" />
-      <path d="M3.75 8h-1.5" />
-      <path d="M12.07 12.07l-1.06-1.06" />
-      <path d="M4.99 4.99L3.93 3.93" />
-    </svg>
-  );
-}
-
-function IconDownload() {
-  return (
-    <svg
-      class="btn-icon"
-      viewBox="0 0 18 18"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    >
-      <path d="M9 2v9" />
-      <path d="M5.5 8l3.5 3.5L12.5 8" />
-      <path d="M2 14h14" />
-    </svg>
-  );
-}
-
-function IconLoading() {
-  return (
-    <svg
-      class="btn-icon"
-      viewBox="0 0 18 18"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-    >
-      <circle
-        cx="9"
-        cy="9"
-        r="7"
-        stroke-dasharray="22 22"
-        stroke-dashoffset="0"
-        style="transform-origin:50% 50%;animation:spin 0.75s linear infinite;"
-      />
-      <style>{'@keyframes spin{to{transform:rotate(360deg)}}'}</style>
-    </svg>
-  );
-}
-
-function IconClose() {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.75"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-    >
-      <path d="M3 3l10 10M13 3L3 13" />
-    </svg>
-  );
+function formatFileSize(bytes: number): string {
+  const kilobytes = bytes / 1024;
+  return kilobytes >= 1024
+    ? `${sizeFormatter.format(kilobytes / 1024)} MB`
+    : `${sizeFormatter.format(bytes ? Math.max(0.1, kilobytes) : 0)} KB`;
 }
 
 function handleDragOver(e: DragEvent) {
   e.preventDefault();
-  (e.dataTransfer as DataTransfer).dropEffect = 'copy';
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
 }
 
 export function App() {
@@ -222,6 +70,10 @@ export function App() {
     `${STORAGE_PREFIX}conversionMode`,
     DEFAULT_CONVERSION_MODE,
   );
+  const [markdownResult, setMarkdownResult] = useLocalStorage<MarkdownResult | null>(
+    `${STORAGE_PREFIX}markdownResult`,
+    null,
+  );
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [referenceDoc, setReferenceDoc] = useState<File | null>(null);
   const [mathRendering, setMathRendering] = useState('');
@@ -230,6 +82,8 @@ export function App() {
   const [logs, setLogs] = useState('Sin mensajes todavía.');
   const [error, setError] = useState('');
   const [isDragging, setIsDragging] = useState(false);
+  const [copyStatus, setCopyStatus] = useState('');
+  const fileReadRequest = useRef(0);
 
   useEffect(() => {
     const modeConfig = getModeConfig(conversionMode) ?? {};
@@ -249,16 +103,7 @@ export function App() {
     setHighlightStyle(modeConfig.highlightStyle ?? '');
   }, [conversionMode]);
 
-  const {
-    isConfigOpen,
-    configSection,
-    setConfigSection,
-    configDraft,
-    setConfigDraft,
-    openConfig: openConfigModal,
-    closeConfig,
-    saveConfig: saveConfigDraft,
-  } = useConfigManager(conversionMode, coverFile, referenceDoc);
+  const config = useConfigManager(conversionMode, coverFile, referenceDoc);
 
   const { isRunning, statusState, handleGenerate } = useConversionHandler({
     conversionMode,
@@ -277,10 +122,16 @@ export function App() {
     highlightStyle,
     setLogs,
     setError,
+    onMarkdownResult: (text, filename) => {
+      setMarkdown(text);
+      setMarkdownResult({ mode: conversionMode, filename });
+      setCopyStatus('');
+    },
   });
 
-  const markdownInputRef = useRef<HTMLInputElement>(null);
-  const cssInputRef = useRef<HTMLInputElement>(null);
+  const sourceInputRef = useRef<HTMLInputElement>(null);
+  const sourceZoneRef = useRef<HTMLButtonElement>(null);
+  const settingsButtonRef = useRef<HTMLButtonElement>(null);
 
   const modeDefinition = useMemo(
     () => getConversionModeDefinition(conversionMode),
@@ -293,6 +144,11 @@ export function App() {
     docx: 'Word',
     epub3: 'EPUB',
   }[modeDefinition.outputFormat];
+  const fromMarkdown = modeDefinition.sourceKind === 'markdown';
+  const result = modeDefinition.outputFormat === 'markdown' && markdownResult?.mode === conversionMode
+    ? markdownResult
+    : null;
+  const wordCount = useMemo(() => markdown.match(/\S+/gu)?.length ?? 0, [markdown]);
 
   const statusDotClass = useMemo(() => {
     if (statusState === 'running') return 'running';
@@ -301,16 +157,6 @@ export function App() {
     return '';
   }, [statusState]);
 
-  const configTitle = useMemo(() => {
-    if (modeDefinition.outputFormat === 'epub3') return 'EPUB';
-    if (modeDefinition.outputFormat === 'docx') return 'DOCX';
-    return 'HTML';
-  }, [modeDefinition.outputFormat]);
-
-  const sectionLabel = useMemo(() => {
-    return modeDefinition.outputFormat === 'epub3' ? 'Libro' : 'Documento';
-  }, [modeDefinition.outputFormat]);
-
   const statusLabel = {
     idle: 'En espera',
     running: `Generando ${outputLabel}…`,
@@ -318,10 +164,8 @@ export function App() {
     error: 'Error en la conversión',
   }[statusState];
 
-  const primaryConfigSection =
-    modeDefinition.outputFormat === 'epub3' ? 'book' : 'document';
-
   async function processIncomingFile(file: File): Promise<void> {
+    if (isRunning) return;
     if (!isAcceptedFile(file.name, modeDefinition.importAccept)) {
       setError(
         'El archivo seleccionado no es compatible con la conversión activa.',
@@ -329,12 +173,19 @@ export function App() {
       return;
     }
 
-    if (modeDefinition.sourceKind === 'markdown') {
-      const text = await readTextFile(file);
-      setMarkdown(text);
-      setSourceFile(null);
-      setError('');
-      setLogs(`Markdown importado desde ${file.name}.`);
+    if (fromMarkdown) {
+      const request = ++fileReadRequest.current;
+      try {
+        const text = await readTextFile(file);
+        if (request !== fileReadRequest.current) return;
+        setMarkdown(text);
+        setMarkdownResult(null);
+        setCopyStatus('');
+        setError('');
+        setLogs(`Markdown importado desde ${file.name}.`);
+      } catch {
+        if (request === fileReadRequest.current) setError(`No se pudo leer ${file.name}.`);
+      }
     } else {
       setSourceFile(file);
       setError('');
@@ -344,34 +195,43 @@ export function App() {
     }
   }
 
-  async function handleMarkdownImport(event: Event) {
-    const input = event.target as HTMLInputElement;
+  function handleSourceImport(input: HTMLInputElement) {
     const file = input.files?.[0];
-    if (!file) return;
-
-    await processIncomingFile(file);
     input.value = '';
+    if (file) void processIncomingFile(file);
   }
 
-  async function handleCssImport(event: Event) {
-    const file = (event.target as HTMLInputElement).files?.[0];
-    if (!file) return;
-    const text = await readTextFile(file);
-    if (configDraft) {
-      setConfigDraft({ ...configDraft, css: text });
-    } else {
-      setCss(text);
+  function handleModeChange(mode: ConversionMode) {
+    fileReadRequest.current++;
+    setCopyStatus('');
+    setError('');
+    setLogs('Sin mensajes todavía.');
+    setConversionMode(mode);
+  }
+
+  function removeSourceFile() {
+    setSourceFile(null);
+    setLogs('Archivo de origen quitado.');
+    setError('');
+    sourceZoneRef.current?.focus();
+  }
+
+  async function copyMarkdown() {
+    try {
+      await navigator.clipboard.writeText(markdown);
+      setCopyStatus('Markdown copiado.');
+    } catch {
+      setCopyStatus('No se pudo copiar. Puedes seleccionar y copiar el texto desde el editor.');
     }
-    (event.target as HTMLInputElement).value = '';
   }
 
   function handleDragEnter(e: DragEvent) {
     e.preventDefault();
-    setIsDragging(true);
+    if (!isRunning) setIsDragging(true);
   }
 
   function handleDragLeave(e: DragEvent) {
-    if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) {
+    if (!(e.relatedTarget instanceof Node) || !(e.currentTarget as HTMLElement).contains(e.relatedTarget)) {
       setIsDragging(false);
     }
   }
@@ -379,321 +239,10 @@ export function App() {
   async function handleDrop(e: DragEvent) {
     e.preventDefault();
     setIsDragging(false);
-    const file = (e.dataTransfer as DataTransfer).files[0];
+    const file = e.dataTransfer?.files[0];
     if (!file) return;
 
     await processIncomingFile(file);
-  }
-
-  function renderConfigSection() {
-    if (configSection === 'book') {
-      return (
-        <div class="settings-modal__body">
-          <label>
-            <span>Título</span>
-            <input
-              type="text"
-              value={configDraft!.title}
-              onInput={(e) =>
-                setConfigDraft({
-                  ...configDraft!,
-                  title: (e.target as HTMLInputElement).value,
-                })
-              }
-            />
-          </label>
-
-          <label>
-            <span>Autor / Autora</span>
-            <input
-              type="text"
-              value={configDraft!.author}
-              onInput={(e) =>
-                setConfigDraft({
-                  ...configDraft!,
-                  author: (e.target as HTMLInputElement).value,
-                })
-              }
-            />
-          </label>
-
-          <div class="row">
-            <label>
-              <span>Idioma (BCP 47)</span>
-              <input
-                type="text"
-                value={configDraft!.lang}
-                onInput={(e) =>
-                  setConfigDraft({
-                    ...configDraft!,
-                    lang: (e.target as HTMLInputElement).value,
-                  })
-                }
-              />
-            </label>
-
-            {modeDefinition.outputFormat === 'epub3' && (
-              <label>
-                <span>Split level</span>
-                <input
-                  type="number"
-                  min="1"
-                  max="6"
-                  value={configDraft!.splitLevel}
-                  onInput={(e) =>
-                    setConfigDraft({
-                      ...configDraft!,
-                      splitLevel: clamp(
-                        Number((e.target as HTMLInputElement).value || '1'),
-                        1,
-                        6,
-                      ),
-                    })
-                  }
-                />
-              </label>
-            )}
-          </div>
-
-          <div class="divider" />
-          <div class="field-group-title">Tabla de contenidos</div>
-
-          <label>
-            <span>Profundidad del TOC</span>
-            <input
-              type="number"
-              min="1"
-              max="6"
-              value={configDraft!.tocDepth}
-              onInput={(e) =>
-                setConfigDraft({
-                  ...configDraft!,
-                  tocDepth: clamp(
-                    Number((e.target as HTMLInputElement).value || '3'),
-                    1,
-                    6,
-                  ),
-                })
-              }
-            />
-          </label>
-
-          <label class="checkbox">
-            <input
-              type="checkbox"
-              checked={configDraft!.toc}
-              onChange={(e) =>
-                setConfigDraft({
-                  ...configDraft!,
-                  toc: (e.target as HTMLInputElement).checked,
-                })
-              }
-            />
-            <span>Incluir tabla de contenidos</span>
-          </label>
-
-          <div class="divider" />
-          <div class="field-group-title">Archivos</div>
-
-          {modeDefinition.outputFormat === 'docx' && (
-            <label>
-              <span>Reference DOCX</span>
-              <input
-                type="file"
-                accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                onChange={(e) =>
-                  setConfigDraft({
-                    ...configDraft!,
-                    referenceDoc:
-                      (e.target as HTMLInputElement).files?.[0] ?? null,
-                  })
-                }
-              />
-            </label>
-          )}
-
-          {modeDefinition.outputFormat === 'epub3' && (
-            <label>
-              <span>Portada</span>
-              <input
-                type="file"
-                accept="image/*"
-                onChange={(e) =>
-                  setCoverFile(
-                    (e.target as HTMLInputElement).files?.[0] ?? null,
-                  )
-                }
-              />
-            </label>
-          )}
-
-          {modeDefinition.outputFormat !== 'epub3' &&
-            modeDefinition.outputFormat !== 'docx' && (
-              <label>
-                <span>Math rendering</span>
-                <select
-                  value={configDraft!.mathRendering}
-                  onInput={(e) =>
-                    setConfigDraft({
-                      ...configDraft!,
-                      mathRendering: (e.target as HTMLSelectElement).value,
-                    })
-                  }
-                >
-                  <option value="">None</option>
-                  <option value="mathjax">MathJax</option>
-                  <option value="katex">KaTeX</option>
-                </select>
-              </label>
-            )}
-
-          <label>
-            <span>Highlight style</span>
-            <select
-              value={configDraft!.highlightStyle}
-              onInput={(e) =>
-                setConfigDraft({
-                  ...configDraft!,
-                  highlightStyle: (e.target as HTMLSelectElement).value,
-                })
-              }
-            >
-              <option value="">Default</option>
-              <option value="pygments">Pygments</option>
-              <option value="zenburn">Zenburn</option>
-              <option value="tango">Tango</option>
-            </select>
-          </label>
-        </div>
-      );
-    }
-
-    if (configSection === 'document') {
-      return (
-        <div class="settings-modal__body">
-          {modeDefinition.outputFormat === 'docx' && (
-            <label>
-              <span>Reference DOCX</span>
-              <input
-                type="file"
-                accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                onChange={(e) =>
-                  setConfigDraft({
-                    ...configDraft!,
-                    referenceDoc:
-                      (e.target as HTMLInputElement).files?.[0] ?? null,
-                  })
-                }
-              />
-            </label>
-          )}
-
-          <label>
-            <span>Profundidad del TOC</span>
-            <input
-              type="number"
-              min="1"
-              max="6"
-              value={configDraft!.tocDepth}
-              onInput={(e) =>
-                setConfigDraft({
-                  ...configDraft!,
-                  tocDepth: clamp(
-                    Number((e.target as HTMLInputElement).value || '3'),
-                    1,
-                    6,
-                  ),
-                })
-              }
-            />
-          </label>
-
-          <label class="checkbox">
-            <input
-              type="checkbox"
-              checked={configDraft!.toc}
-              onChange={(e) =>
-                setConfigDraft({
-                  ...configDraft!,
-                  toc: (e.target as HTMLInputElement).checked,
-                })
-              }
-            />
-            <span>Incluir tabla de contenidos</span>
-          </label>
-
-          <label>
-            <span>Highlight style</span>
-            <select
-              value={configDraft!.highlightStyle}
-              onInput={(e) =>
-                setConfigDraft({
-                  ...configDraft!,
-                  highlightStyle: (e.target as HTMLSelectElement).value,
-                })
-              }
-            >
-              <option value="">Default</option>
-              <option value="pygments">Pygments</option>
-              <option value="zenburn">Zenburn</option>
-              <option value="tango">Tango</option>
-            </select>
-          </label>
-
-          {modeDefinition.outputFormat === 'html' && (
-            <label>
-              <span>Math rendering</span>
-              <select
-                value={configDraft!.mathRendering}
-                onInput={(e) =>
-                  setConfigDraft({
-                    ...configDraft!,
-                    mathRendering: (e.target as HTMLSelectElement).value,
-                  })
-                }
-              >
-                <option value="">None</option>
-                <option value="mathjax">MathJax</option>
-                <option value="katex">KaTeX</option>
-              </select>
-            </label>
-          )}
-        </div>
-      );
-    }
-
-    return (
-      <div class="settings-modal__body">
-        <div class="panel-actions settings-modal__import">
-          <input
-            ref={cssInputRef}
-            class="visually-hidden"
-            type="file"
-            accept=".css,text/css,text/plain"
-            onChange={handleCssImport}
-          />
-          <button
-            type="button"
-            class="btn-secondary"
-            onClick={() => cssInputRef.current?.click()}
-          >
-            <IconFile />
-            Importar .css
-          </button>
-        </div>
-        <textarea
-          class="editor editor--css"
-          value={configDraft!.css}
-          onInput={(e) =>
-            setConfigDraft({
-              ...configDraft!,
-              css: (e.target as HTMLTextAreaElement).value,
-            })
-          }
-          spellcheck={false}
-        />
-      </div>
-    );
   }
 
   return (
@@ -707,11 +256,11 @@ export function App() {
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
           >
-            <h3 class="visually-hidden">
-              {modeDefinition.sourceKind === 'markdown'
+            <h2 class="visually-hidden">
+              {fromMarkdown
                 ? 'Contenido Markdown'
                 : 'Archivo de origen'}
-            </h3>
+            </h2>
             <div class="panel-header panel-header--between">
               <div class="panel-actions">
                 <label>
@@ -719,28 +268,25 @@ export function App() {
                   <select
                     aria-label="Conversión"
                     value={conversionMode}
-                    onChange={(event) =>
-                      setConversionMode(
-                        (event.target as HTMLSelectElement)
-                          .value as ConversionMode,
-                      )
-                    }
+                    disabled={isRunning}
+                    onChange={event => handleModeChange(event.currentTarget.value as ConversionMode)}
                   >
-                    {CONVERSION_MODES.map((mode) => (
-                      <option key={mode.value} value={mode.value}>
-                        {mode.label}
-                      </option>
+                    {modeGroups.map(({ label, modes }) => (
+                      <optgroup key={label} label={label}>
+                        {modes.map(mode => <option key={mode.value} value={mode.value}>{mode.label}</option>)}
+                      </optgroup>
                     ))}
                   </select>
                 </label>
               </div>
               {modeDefinition.supportsConfig && (
                 <button
+                  ref={settingsButtonRef}
                   type="button"
                   class="btn-icon-only"
                   aria-label="Configuración"
                   title="Configuración"
-                  onClick={openConfigModal}
+                  onClick={config.openConfig}
                 >
                   <IconSettings />
                 </button>
@@ -748,64 +294,99 @@ export function App() {
             </div>
             <div class="panel-help-row">
               <p class="panel-help">
-                {modeDefinition.sourceKind === 'markdown'
+                {fromMarkdown
                   ? 'Pega aquí el contenido Markdown o importa un fichero .md.'
-                  : 'Importa el fichero de origen. La conversión a Markdown se descargará directamente.'}
+                  : 'Importa un fichero para convertirlo a Markdown y revisar el resultado.'}
               </p>
               <input
-                ref={markdownInputRef}
+                ref={sourceInputRef}
                 class="visually-hidden"
                 type="file"
+                tabIndex={-1}
                 accept={modeDefinition.importAccept}
-                onChange={handleMarkdownImport}
+                disabled={isRunning}
+                onChange={event => handleSourceImport(event.currentTarget)}
               />
               <button
                 type="button"
                 class="btn-import"
-                onClick={() => markdownInputRef.current?.click()}
+                disabled={isRunning}
+                onClick={() => sourceInputRef.current?.click()}
               >
                 <IconFile />
                 {modeDefinition.importLabel}
               </button>
             </div>
-            {modeDefinition.sourceKind === 'markdown' ? (
-              <textarea
-                class="editor"
-                value={markdown}
-                onInput={(e) =>
-                  setMarkdown((e.target as HTMLTextAreaElement).value)
-                }
-                spellcheck={false}
-              />
-            ) : (
-              <div
-                class={`source-drop-zone ${sourceFile ? 'source-drop-zone--loaded' : ''}`}
-              >
-                {sourceFile ? (
-                  <>
-                    <div class="source-drop-zone__icon">
-                      <IconFile />
-                    </div>
-                    <p class="source-drop-zone__name">{sourceFile.name}</p>
-                    <p class="source-drop-zone__hint">
-                      Archivo listo para convertir
-                    </p>
-                  </>
-                ) : (
-                  <>
-                    <div class="source-drop-zone__icon source-drop-zone__icon--empty">
-                      <IconFile />
-                    </div>
-                    <p class="source-drop-zone__name">
-                      Ningún archivo seleccionado
-                    </p>
-                    <p class="source-drop-zone__hint">
-                      Pulsa «{modeDefinition.importLabel}» para elegir el
-                      fichero de origen
-                    </p>
-                  </>
+            {!fromMarkdown && (
+              <>
+                <button
+                  ref={sourceZoneRef}
+                  type="button"
+                  class={`source-drop-zone${sourceFile ? ' source-drop-zone--loaded' : ''}`}
+                  aria-label={sourceFile ? 'Cambiar archivo de origen' : 'Seleccionar archivo de origen'}
+                  aria-describedby="source-file-name source-file-hint"
+                  disabled={isRunning}
+                  onClick={() => sourceInputRef.current?.click()}
+                >
+                  <span class={`source-drop-zone__icon${sourceFile ? '' : ' source-drop-zone__icon--empty'}`}>
+                    <IconFile />
+                  </span>
+                  <span id="source-file-name" class="source-drop-zone__name">{sourceFile?.name ?? 'Ningún archivo seleccionado'}</span>
+                  <span id="source-file-hint" class="source-drop-zone__hint">
+                    {sourceFile ? formatFileSize(sourceFile.size) : 'Pulsa o arrastra un archivo hasta aquí'}
+                  </span>
+                </button>
+                {sourceFile && (
+                  <div class="source-file-actions">
+                    <button type="button" class="btn-import" disabled={isRunning} onClick={removeSourceFile}>Quitar archivo</button>
+                  </div>
                 )}
-              </div>
+              </>
+            )}
+            {(fromMarkdown || result) && (
+              <>
+                {result && <h3 class="markdown-result-title">Resultado Markdown</h3>}
+                <textarea
+                  class="editor"
+                  aria-label="Contenido Markdown"
+                  value={markdown}
+                  readOnly={Boolean(result && isRunning)}
+                  onInput={event => {
+                    setMarkdown(event.currentTarget.value);
+                    setCopyStatus('');
+                  }}
+                  spellcheck={false}
+                />
+                <div class="markdown-tools">
+                  <p>{wordCount} {wordCount === 1 ? 'palabra' : 'palabras'} · {markdown.length} {markdown.length === 1 ? 'carácter' : 'caracteres'}</p>
+                  <div class="markdown-tools__actions">
+                    <button type="button" class="btn-import" onClick={copyMarkdown}>{result ? 'Copiar Markdown' : 'Copiar'}</button>
+                    {result && (
+                      <button
+                        type="button"
+                        class="btn-import"
+                        onClick={() => downloadBlob(new Blob([markdown], { type: 'text/markdown;charset=utf-8' }), result.filename)}
+                      >
+                        Descargar .md
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      class="btn-import"
+                      disabled={Boolean(result && isRunning)}
+                      onClick={() => {
+                        fileReadRequest.current++;
+                        setMarkdown(sampleMarkdown);
+                        setCopyStatus('');
+                        if (fromMarkdown) setMarkdownResult(null);
+                      }}
+                    >
+                      Restaurar ejemplo
+                    </button>
+                  </div>
+                </div>
+                {copyStatus && <p class="markdown-copy-status" role="status">{copyStatus}</p>}
+              </>
             )}
           </article>
 
@@ -814,7 +395,7 @@ export function App() {
               <div class="panel-icon">
                 <IconStatus />
               </div>
-              <h3>Estado de la conversión</h3>
+              <h2>Estado de la conversión</h2>
             </div>
 
             <div class="status-bar">
@@ -846,85 +427,16 @@ export function App() {
           </article>
         </section>
 
-        {isConfigOpen && configDraft && (
-          <div class="modal-backdrop">
-            <dialog
-              class="settings-modal"
-              open
-              aria-modal="true"
-              aria-label={`Configuración ${configTitle}`}
-            >
-              <div class="settings-modal__header">
-                <div class="panel-header__left">
-                  <div class="panel-icon">
-                    <IconMetadata />
-                  </div>
-                  <h3>Configuración {configTitle}</h3>
-                </div>
-
-                <div class="panel-actions">
-                  <button
-                    type="button"
-                    class={`btn-secondary ${configSection === primaryConfigSection ? 'is-active' : ''}`}
-                    onClick={() => setConfigSection(primaryConfigSection)}
-                  >
-                    {sectionLabel}
-                  </button>
-                  {(modeDefinition.outputFormat === 'epub3' ||
-                    modeDefinition.outputFormat === 'html') && (
-                    <button
-                      type="button"
-                      class={`btn-secondary ${configSection === 'styles' ? 'is-active' : ''}`}
-                      onClick={() => setConfigSection('styles')}
-                    >
-                      Estilos
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    class="btn-icon-only"
-                    aria-label="Cerrar"
-                    onClick={closeConfig}
-                  >
-                    <IconClose />
-                  </button>
-                </div>
-              </div>
-
-              {renderConfigSection()}
-
-              <div class="footer-actions settings-modal__footer">
-                <button
-                  type="button"
-                  class="btn-secondary"
-                  onClick={closeConfig}
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  class="btn-primary"
-                  onClick={() =>
-                    saveConfigDraft({
-                      setTitle,
-                      setAuthor,
-                      setLang,
-                      setToc,
-                      setTocDepth,
-                      setSplitLevel,
-                      setCss,
-                      setCoverFile,
-                      setReferenceDoc,
-                      setMathRendering,
-                      setHighlightStyle,
-                    })
-                  }
-                >
-                  Guardar
-                </button>
-              </div>
-            </dialog>
-          </div>
+        {modeDefinition.supportsConfig && config.isConfigOpen && (
+          <SettingsModal
+            config={config}
+            modeDefinition={modeDefinition}
+            restoreFocusRef={settingsButtonRef}
+            onSave={() => config.saveConfig({
+              setTitle, setAuthor, setLang, setToc, setTocDepth, setSplitLevel,
+              setCss, setCoverFile, setReferenceDoc, setMathRendering, setHighlightStyle,
+            })}
+          />
         )}
       </section>
     </AppShell>

@@ -47,12 +47,6 @@ code {
   gap: 16px;
 }
 
-.app-shell__header h1 {
-  margin: 0;
-  font-size: 1.2rem;
-  color: var(--color-text-primary);
-}
-
 .app-shell__header p {
   margin: 4px 0 0;
   color: var(--color-text-muted);
@@ -107,7 +101,7 @@ code {
   text-transform: uppercase;
 }
 
-.hero-compact h2 {
+.hero-compact h1 {
   position: relative;
   margin: 0;
   font-size: clamp(1.8rem, 3.2vw, 2.5rem);
@@ -186,7 +180,7 @@ code {
   align-items: center;
   gap: 10px;
 }
-.panel-header h3 {
+.panel-header h2 {
   margin: 0;
   font-size: 1rem;
   color: var(--color-text-primary);
@@ -299,9 +293,20 @@ code {
   border-radius: var(--radius-md);
   background: var(--color-bg-subtle);
   text-align: center;
+  cursor: pointer;
   transition:
     border-color var(--transition-fast),
     background var(--transition-fast);
+}
+
+.source-drop-zone:hover:not(:disabled) {
+  border-color: var(--color-accent-primary);
+}
+
+.source-drop-zone:disabled,
+.btn-import:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
 }
 
 .source-drop-zone--loaded {
@@ -348,13 +353,48 @@ code {
   font-size: 0.95rem;
   font-weight: 600;
   color: var(--color-text-primary);
-  word-break: break-all;
+  overflow-wrap: anywhere;
 }
 
 .source-drop-zone__hint {
   margin: 0;
   font-size: 0.85rem;
   color: var(--color-text-muted);
+}
+
+.source-file-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--space-2);
+}
+
+.markdown-result-title {
+  margin: var(--space-5) 0 var(--space-2);
+  color: var(--color-text-primary);
+  font-size: 1rem;
+}
+
+.markdown-tools,
+.markdown-tools__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.markdown-tools {
+  justify-content: space-between;
+  margin-top: var(--space-2);
+}
+
+.markdown-tools p,
+.markdown-copy-status {
+  color: var(--color-text-secondary);
+  font-size: 0.8rem;
+}
+
+.markdown-copy-status {
+  margin-top: var(--space-2);
 }
 
 /* Icon-only button (modal close) */
@@ -384,6 +424,17 @@ code {
 .btn-icon-only svg {
   width: 16px;
   height: 16px;
+}
+
+.btn-primary:focus-visible,
+.btn-secondary:focus-visible,
+.btn-import:focus-visible,
+.btn-icon-only:focus-visible,
+.install-btn:focus-visible,
+.source-drop-zone:focus-visible,
+.converter-page :is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--color-accent-primary);
+  outline-offset: 3px;
 }
 
 .field-group-title {
@@ -629,6 +680,11 @@ input[type='file'] {
   height: 18px;
 }
 
+.loading-spinner {
+  transform-origin: center;
+  animation: spin 0.75s linear infinite;
+}
+
 .footer-actions {
   display: flex;
   justify-content: flex-end;
@@ -679,6 +735,26 @@ input[type='file'] {
 
 .settings-modal__import {
   margin-bottom: 16px;
+}
+
+.settings-modal__attachment {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: calc(-1 * var(--space-2)) 0 var(--space-4);
+}
+
+.settings-modal__attachment span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.settings-modal__attachment .btn-secondary {
+  width: auto;
+  min-height: var(--button-height);
+  padding-inline: var(--space-3);
+  font-size: 0.85rem;
 }
 
 .settings-modal__footer {
@@ -747,6 +823,12 @@ input[type='file'].visually-hidden {
   }
 }
 
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 @media (max-width: 1024px) {
   .panel,
   .panel--meta,
@@ -797,6 +879,30 @@ input[type='file'].visually-hidden {
   .panel-actions {
     flex-wrap: wrap;
   }
+  .btn-import,
+  .btn-icon-only,
+  .panel-actions select {
+    min-height: var(--button-height);
+  }
+  .btn-icon-only {
+    min-width: var(--button-height);
+  }
+  .panel-header--between {
+    flex-direction: row;
+    align-items: center;
+  }
+  .panel-header--between .panel-actions,
+  .panel-header--between label,
+  .panel-actions select {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .panel-header--between label {
+    margin-bottom: 0;
+  }
+  .panel-help-row {
+    flex-wrap: wrap;
+  }
   .footer-actions .btn-primary {
     width: 100%;
   }
@@ -814,10 +920,34 @@ input[type='file'].visually-hidden {
   .settings-modal .panel-actions {
     width: 100%;
   }
+  .settings-modal__header {
+    flex-wrap: wrap;
+  }
   .settings-modal .btn-secondary {
     width: 100%;
   }
+  .settings-modal__header .btn-secondary {
+    width: auto;
+    padding-inline: var(--space-3);
+  }
+  .settings-modal__attachment .btn-secondary {
+    width: auto;
+  }
   .settings-modal .editor--css {
     min-height: 240px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-shell,
+  .app-shell *,
+  .app-shell *::before,
+  .app-shell *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+  .app-shell :is(.panel, .btn-primary, .install-btn, .install-btn__icon) {
+    transform: none !important;
   }
 }

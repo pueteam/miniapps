@@ -121,12 +121,14 @@ export function buildArgs(payload: WorkerJobInput, cover?: BinaryInput | null): 
     }
   }
 
-  if (payload.toc) {
-    args.splice(args.length + outputArgIndex, 0, '--toc');
-  }
+  if (modeDefinition.outputFormat !== 'epub3') {
+    if (payload.toc) {
+      args.splice(args.length + outputArgIndex, 0, '--toc');
+    }
 
-  if (payload.tocDepth !== undefined) {
-    args.splice(args.length + outputArgIndex, 0, `--toc-depth=${Math.max(1, Math.min(6, payload.tocDepth))}`);
+    if (payload.tocDepth !== undefined) {
+      args.splice(args.length + outputArgIndex, 0, `--toc-depth=${Math.max(1, Math.min(6, payload.tocDepth))}`);
+    }
   }
 
   if (payload.highlightStyle) {
