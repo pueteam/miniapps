@@ -1,0 +1,10 @@
+{
+  "name": "calculadora-spark",
+  "title": "Calculadora Spark",
+  "description": "Estima executors, memoria y particiones para Apache Spark",
+  "listed": true,
+  "pwa": false,
+  "router": false,
+  "themeColor": "#004F87",
+  "backgroundColor": "#FFFFFF"
+}

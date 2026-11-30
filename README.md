@@ -81,6 +81,7 @@ pnpm --filter @miniapps/md-converter dev
 pnpm --filter @miniapps/sticky-board dev
 pnpm --filter @miniapps/template-mgr dev
 pnpm --filter @miniapps/platon-editor dev
+pnpm --filter @miniapps/calculadora-spark dev
 ```
 
 ## Crear una nueva miniapp

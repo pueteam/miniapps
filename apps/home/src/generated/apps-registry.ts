@@ -2,6 +2,12 @@
 // Ejecuta scripts/generate-home-registry.mjs para regenerar
 export const appsRegistry = [
   {
+    "name": "calculadora-spark",
+    "title": "Calculadora Spark",
+    "description": "Estima executors, memoria y particiones para Apache Spark",
+    "href": "/miniapps/calculadora-spark/"
+  },
+  {
     "name": "platon-editor",
     "title": "Editor PLATON",
     "description": "Dibuja, edita y exporta cadenas PLATON",

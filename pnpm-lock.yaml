@@ -12,6 +12,31 @@ importers:
         specifier: ^14.2.4
         version: 14.2.6
 
+  apps/calculadora-spark:
+    dependencies:
+      preact:
+        specifier: ^10.26.4
+        version: 10.29.1
+    devDependencies:
+      '@preact/preset-vite':
+        specifier: ^2.10.1
+        version: 2.10.5(@babel/core@7.29.0)(preact@10.29.1)(rollup@4.60.1)(vite@7.3.2(@types/node@25.6.0)(lightningcss@1.32.0)(terser@5.46.1))
+      '@testing-library/preact':
+        specifier: ^3.2.4
+        version: 3.2.4(preact@10.29.1)
+      jsdom:
+        specifier: ^29.0.1
+        version: 29.0.2
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+      vite:
+        specifier: ^7.1.0
+        version: 7.3.2(@types/node@25.6.0)(lightningcss@1.32.0)(terser@5.46.1)
+      vitest:
+        specifier: ^4.1.2
+        version: 4.1.4(@types/node@25.6.0)(jsdom@29.0.2)(vite@7.3.2(@types/node@25.6.0)(lightningcss@1.32.0)(terser@5.46.1))
+
   apps/home:
     dependencies:
       preact:
