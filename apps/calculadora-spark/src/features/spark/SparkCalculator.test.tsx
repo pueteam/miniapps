@@ -180,6 +180,7 @@ test('groups sizing fields into scannable sections', () => {
   expect(screen.getByRole('group', { name: 'Asignación' })).toBeTruthy();
   expect(screen.getByRole('group', { name: 'Recursos de driver y executors' })).toBeTruthy();
   expect(screen.getByRole('group', { name: 'Shuffle por etapa' })).toBeTruthy();
+  expect(screen.getByText('Todo en auto')).toBeTruthy();
 });
 
 test('lists and removes confirmed audit overrides', () => {
@@ -227,4 +228,21 @@ test('reset removes the shared query string from the browser URL', () => {
   render(<SparkCalculator initialUrl={new URL(window.location.href)} />);
   fireEvent.click(screen.getByRole('button', { name: 'Restablecer' }));
   expect(replaceState).toHaveBeenCalledWith(null, '', window.location.pathname);
+});
+
+test('offers one-click cluster selectors and an accessible usage guide', () => {
+  render(<SparkCalculator initialUrl={localUrl} />);
+  expect(screen.getByRole('radiogroup', { name: 'Gestor' })).toBeTruthy();
+  expect(screen.getByRole('radio', { name: 'Kubernetes' }).getAttribute('aria-checked')).toBe('true');
+  fireEvent.click(screen.getByRole('radio', { name: 'YARN' }));
+  expect(screen.getByRole('radio', { name: 'YARN' }).getAttribute('aria-checked')).toBe('true');
+
+  fireEvent.click(screen.getByRole('button', { name: '? Cómo usar' }));
+  expect(screen.getByRole('dialog', { name: 'Cómo usar la Calculadora Spark' })).toBeTruthy();
+});
+
+test('opens a shared automatic field in manual mode', () => {
+  render(<SparkCalculator initialUrl={localUrl} initialInput={{ ...defaults, executorHeap: '4096' }} />);
+  expect((screen.getByLabelText('Heap por executor') as HTMLInputElement).value).toBe('4096');
+  expect(screen.queryByRole('button', { name: /Editar Heap por executor manualmente/i })).toBeNull();
 });

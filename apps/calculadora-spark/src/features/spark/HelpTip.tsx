@@ -1,6 +1,10 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 
 export const HELP_TOPICS = {
+  deployMode: 'En «Cluster» el driver corre dentro del clúster y consume recursos de un worker. En «Client» corre fuera (gateway/notebook); en YARN igualmente se reserva un ApplicationMaster.',
+  allocation: '«Estática» reserva un número fijo de executors todo el job. «Dinámica» escala entre mínimo y máximo según carga, pero exige conservar los ficheros de shuffle.',
+  executorCores: 'Entre 4 y 5 cores por executor suele equilibrar paralelismo en almacenamiento y pausas de GC. En automático proponemos 4 para PySpark y 5 para JVM.',
+  targetMiB: 'Tamaño medio deseado por partición de shuffle. 128–256 MiB suele evitar tanto exceso de tareas pequeñas como spill a disco.',
   budget: '«Disponible» usa los recursos exactos libres para el job. «Total asignable» calcula un techo teórico al que conviene descontar otros pods/jobs. «VM bruta» estima una reserva de SO orientativa.',
   placement: '«Comparte un worker» descuenta driver o AM de uno de los nodos evaluados. «Nodo dedicado» evalúa un nodo aparte. «Ya descontado» usa el remanente de ese worker sin restarlo dos veces.',
   maxWorkers: 'Define el rango de autoscaling de nodos. El arranque debe caber en el mínimo de workers; Dynamic Allocation escala executors pero no aprovisiona nodos por sí sola.',

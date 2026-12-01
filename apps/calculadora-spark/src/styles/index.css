@@ -14,7 +14,8 @@
   --color-border-subtle: var(--color-neutral-100);
   --color-border-default: var(--color-neutral-300);
   --color-accent-primary: var(--app-accent);
-  --color-accent-hover: var(--app-accent);
+  --color-accent-hover: var(--color-brand-blue-800);
+  --color-accent-active: var(--color-brand-blue-700);
 
   --card-radius: var(--radius-md);
   --card-padding: var(--space-6);
@@ -39,7 +40,10 @@
   --spark-track-marker: #fff;
   --spark-surface-tint: #eaf1f6;
   --spark-code-text: #18364d;
+  --spark-z-sticky: 10;
   --spark-z-popover: 20;
+  --spark-z-modal-backdrop: 40;
+  --spark-z-modal: 50;
   --spark-popover-bg: var(--color-bg-surface);
   --spark-popover-border: var(--color-border-default);
 }
@@ -125,7 +129,7 @@
     row-gap: .35rem;
   }
 
-  .spark-fields > .spark-field > :is(input, select) {
+  .spark-fields > .spark-field > :is(input, select, .spark-control) {
     grid-row: 2;
   }
 }
@@ -430,6 +434,467 @@
   bottom: calc(100% + .4rem);
 }
 
+.spark-form .spark-panel {
+  overflow: visible;
+}
+
+.spark-field-full,
+.spark-triple-row {
+  grid-column: 1 / -1;
+}
+
+.spark-triple-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .75rem;
+}
+
+.spark-label-text {
+  font-weight: 500;
+}
+
+.spark-context-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .75rem;
+}
+
+.spark-segment-group {
+  display: flex;
+  gap: 3px;
+  min-height: var(--input-height);
+  padding: 3px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--input-radius);
+  background: var(--spark-surface-tint);
+}
+
+.spark-segment-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: calc(var(--input-height) - 8px);
+  padding: 0 .65rem;
+  border: 0;
+  border-radius: calc(var(--input-radius) - 4px);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: .84rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.spark-segment-btn:hover:not([aria-checked="true"]) {
+  color: var(--color-text-primary);
+  background: rgba(255, 255, 255, .6);
+}
+
+.spark-segment-btn[aria-checked="true"] {
+  background: var(--color-bg-surface);
+  color: var(--color-accent-primary);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .08);
+}
+
+.spark-stepper-wrap {
+  display: grid;
+  gap: .4rem;
+}
+
+.spark-stepper {
+  display: flex;
+  align-items: center;
+  min-height: var(--input-height);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--input-radius);
+  background: var(--color-bg-surface);
+  overflow: hidden;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.spark-stepper:focus-within {
+  border-color: var(--color-accent-primary);
+  box-shadow: 0 0 0 3px #004f871f;
+}
+
+.spark-stepper.is-invalid {
+  border-color: var(--spark-status-error-text);
+}
+
+.spark-stepper input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: calc(var(--input-height) - 2px);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  text-align: center;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.spark-stepper-btn {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 42px;
+  min-height: calc(var(--input-height) - 2px);
+  border: 0;
+  background: var(--color-neutral-25);
+  color: var(--color-accent-primary);
+  font-size: 1.1rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background var(--transition-fast);
+}
+
+.spark-stepper-btn:first-child { border-right: 1px solid var(--color-border-subtle); }
+.spark-stepper-btn:last-child { border-left: 1px solid var(--color-border-subtle); }
+.spark-stepper-btn:hover:not(:disabled) { background: var(--spark-surface-tint); }
+.spark-stepper-btn:disabled { opacity: .35; cursor: not-allowed; }
+
+.spark-unit {
+  flex: 0 0 auto;
+  padding-right: .55rem;
+  color: var(--color-text-muted);
+  font-size: .78rem;
+  font-weight: 600;
+}
+
+.spark-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem;
+}
+
+.spark-preset-btn {
+  min-height: 28px;
+  padding: 0 .55rem;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-pill);
+  background: var(--color-neutral-25);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: .76rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+}
+
+.spark-preset-btn:hover {
+  border-color: var(--color-accent-primary);
+  color: var(--color-accent-primary);
+}
+
+.spark-preset-btn[aria-pressed="true"] {
+  border-color: var(--color-accent-primary);
+  background: var(--spark-surface-tint);
+  color: var(--color-accent-primary);
+}
+
+.spark-auto-control {
+  display: flex;
+  align-items: center;
+  min-height: var(--input-height);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--input-radius);
+  background: var(--color-bg-surface);
+  overflow: hidden;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.spark-auto-control.is-auto {
+  background: var(--color-neutral-25);
+  border-style: dashed;
+}
+
+.spark-auto-control.is-manual:focus-within {
+  border-color: var(--color-accent-primary);
+  box-shadow: 0 0 0 3px #004f871f;
+}
+
+.spark-auto-control input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: calc(var(--input-height) - 2px);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+.spark-auto-value {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 0 var(--space-3);
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.spark-auto-badge {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--spark-surface-tint);
+  color: var(--color-accent-primary);
+  font-size: .72rem;
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+
+.spark-auto-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+.spark-field-action {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  min-height: calc(var(--input-height) - 2px);
+  border: 0;
+  border-left: 1px solid var(--color-border-subtle);
+  background: transparent;
+  color: var(--color-accent-primary);
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.spark-field-action:hover {
+  background: var(--spark-surface-tint);
+}
+
+.spark-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  list-style: none;
+}
+
+.spark-summary::-webkit-details-marker { display: none; }
+
+.spark-summary > span:first-child::before {
+  content: "▸";
+  display: inline-block;
+  margin-right: .45rem;
+  color: var(--color-accent-primary);
+  transition: transform var(--transition-fast);
+}
+
+.spark-details[open] > .spark-summary > span:first-child::before {
+  transform: rotate(90deg);
+}
+
+.spark-summary-pill {
+  flex: 0 1 auto;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--spark-surface-tint);
+  color: var(--color-text-secondary);
+  font-size: .75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.spark-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--spark-z-modal-backdrop);
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  background: rgba(27, 31, 38, .48);
+  backdrop-filter: blur(2px);
+}
+
+.spark-modal {
+  position: relative;
+  z-index: var(--spark-z-modal);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(40rem, 100%);
+  max-height: min(85vh, 46rem);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  box-shadow: var(--shadow-lifted);
+  overflow: hidden;
+}
+
+.spark-modal__header,
+.spark-modal__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-6);
+}
+
+.spark-modal__header { border-bottom: 1px solid var(--color-border-subtle); }
+.spark-modal__footer {
+  justify-content: flex-end;
+  border-top: 1px solid var(--color-border-subtle);
+  background: var(--color-neutral-25);
+}
+
+.spark-modal__eyebrow {
+  margin: 0 0 2px;
+  color: var(--color-accent-primary);
+  font-size: .72rem;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+
+.spark-modal__close {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: 1.35rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.spark-modal__close:hover {
+  background: var(--spark-surface-tint);
+  color: var(--color-accent-primary);
+}
+
+.spark-modal__body {
+  display: grid;
+  gap: var(--space-5);
+  padding: var(--space-5) var(--space-6);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.spark-modal__section {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.spark-modal__section h3 {
+  font-family: var(--font-display);
+  color: var(--color-text-primary);
+  font-size: .98rem;
+}
+
+.spark-modal__steps,
+.spark-modal__list {
+  display: grid;
+  gap: var(--space-2);
+  padding-left: 1.25rem;
+  color: var(--color-text-secondary);
+  line-height: 1.55;
+}
+
+.spark-modal__modes {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.spark-modal__modes > div {
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--color-neutral-25);
+}
+
+.spark-modal__modes dt {
+  margin-bottom: 2px;
+  color: var(--color-text-primary);
+  font-weight: 700;
+}
+
+.spark-modal__modes dd {
+  color: var(--color-text-secondary);
+  line-height: 1.5;
+}
+
+.spark-dials {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .65rem;
+}
+
+.spark-dial-card {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  padding: .65rem .8rem;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--card-radius);
+  background: var(--color-neutral-25);
+}
+
+.spark-dial-ring {
+  position: relative;
+  flex: 0 0 56px;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+}
+
+.spark-dial-ring svg { display: block; }
+.spark-dial-track,
+.spark-dial-fill {
+  fill: none;
+  stroke-width: 5.5;
+}
+.spark-dial-track { stroke: var(--spark-track-bg); }
+.spark-dial-fill {
+  stroke: var(--spark-seg-exec);
+  stroke-linecap: round;
+  transition: stroke-dashoffset var(--transition-normal);
+}
+.spark-dial-card[data-tone="good"] .spark-dial-fill { stroke: var(--spark-status-fits-text); }
+.spark-dial-card[data-tone="warn"] .spark-dial-fill { stroke: var(--spark-seg-exec); }
+.spark-dial-card[data-tone="low"] .spark-dial-fill { stroke: var(--spark-status-warn-text); }
+
+.spark-dial-pct {
+  position: absolute;
+  color: var(--color-text-primary);
+  font-size: .78rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.spark-dial-meta {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.spark-dial-label {
+  color: var(--color-text-primary);
+  font-size: .82rem;
+  font-weight: 700;
+}
+
+.spark-dial-detail {
+  color: var(--color-text-secondary);
+  font-size: .76rem;
+  font-variant-numeric: tabular-nums;
+}
+
 @media (max-width: 950px) {
   .spark-layout { grid-template-columns: minmax(0, 1fr); }
 }
@@ -438,6 +903,7 @@
   .spark-results {
     position: sticky;
     top: 1rem;
+    z-index: var(--spark-z-sticky);
     max-height: calc(100vh - 2rem);
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -452,13 +918,24 @@
   .spark-table table { width: 100%; table-layout: fixed; }
   .spark-table :is(th, td) { overflow-wrap: break-word; }
   .spark-table th[scope="row"], .spark-table :is(th, td):nth-child(2), .spark-table :is(th, td):nth-child(3) { white-space: normal; }
+  .spark-modal-backdrop { align-items: end; padding: 0; }
+  .spark-modal { max-height: 90vh; border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+  .spark-context-strip { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 520px) {
   .spark-fields { grid-template-columns: minmax(0, 1fr); }
+  .spark-triple-row, .spark-dials { grid-template-columns: minmax(0, 1fr); }
+  .spark-preset-btn { min-height: 36px; padding: 0 .75rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .spark-app .btn { transition: none; transform: none; }
   .spark-app :is(input, textarea, select) { transition: none; }
+  .spark-segment-btn,
+  .spark-stepper,
+  .spark-stepper-btn,
+  .spark-preset-btn,
+  .spark-summary > span:first-child::before,
+  .spark-dial-fill { transition: none; }
 }

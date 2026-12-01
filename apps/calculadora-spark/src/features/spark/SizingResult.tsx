@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import type { Exports } from './export';
 import { formatMiB, MemoryBars } from './MemoryBars';
+import { ResourceDials } from './ResourceDials';
 import type { SizingResult as Result } from './sizing';
 import type { SparkVersion } from './types';
 import { DEFAULT_SPARK_VERSION, sparkVersionInfo } from './resources';
@@ -38,6 +39,8 @@ export function SizingResult({ result, exports, invalidLink, acceptedEstimate, o
   const fit = result.fit;
   const knownYarnRulesMissing = result.issues.some((item) => item.code === 'unknown-yarn-rules');
   const setupBlock = result.issues.find((item) => ['unconfirmed-ess', 'gluten-prerequisite', 'managed-yarn', 'autoscale-start'].includes(item.code));
+  const alerts = result.issues.filter((item) => item.severity !== 'info');
+  const notes = result.issues.filter((item) => item.severity === 'info');
   let exportBlock = '';
   if (!value) {
     if (invalidLink) exportBlock = 'Confirma las opciones del enlace en el aviso superior para continuar.';
@@ -106,6 +109,7 @@ export function SizingResult({ result, exports, invalidLink, acceptedEstimate, o
         </dd></div>
         {result.shuffle && <div><dt>Particiones iniciales</dt><dd>{result.shuffle.partitions}</dd></div>}
       </dl>
+      <ResourceDials result={result} />
       {fit.limitingResources.length > 0 && <p class="spark-detail">Recursos limitantes: {fit.limitingResources.map((resource) => resource === 'cpu' ? 'CPU' : 'memoria').join(' y ')}.</p>}
       {result.microBatch && <p class="spark-detail">Entrada estimada por microlote: {result.microBatch.rows.toLocaleString('es-ES')} filas
         {result.microBatch.mib !== undefined && ` · ${formatMiB(result.microBatch.mib)}`}.</p>}
@@ -115,15 +119,29 @@ export function SizingResult({ result, exports, invalidLink, acceptedEstimate, o
         ))}
       </ul>
     </>}
-    {result.issues.length > 0 && <ul class="spark-issues">
-      {result.issues.map((item, index) => <li key={`${item.code}-${index}`} data-severity={item.severity}>
+    {alerts.length > 0 && <ul class="spark-issues">
+      {alerts.map((item, index) => <li key={`${item.code}-${index}`} data-severity={item.severity}>
         <strong class="spark-issue-label">{severityLabels[item.severity]}</strong> {item.message}
       </li>)}
     </ul>}
+    {notes.length > 0 && <details class="spark-details">
+      <summary class="spark-summary">
+        <span>Notas y supuestos</span>
+        <span class="spark-summary-pill">{notes.length}</span>
+      </summary>
+      <ul class="spark-issues">
+        {notes.map((item, index) => <li key={`${item.code}-${index}`} data-severity={item.severity}>
+          <strong class="spark-issue-label">{severityLabels[item.severity]}</strong> {item.message}
+        </li>)}
+      </ul>
+    </details>}
     {result.shuffle && <p class="spark-detail">AQE puede fusionar particiones durante la ejecución. Con <code>parallelismFirst=true</code>, prioriza el paralelismo al fusionarlas y el tamaño objetivo no gobierna por sí solo el resultado.</p>}
     <MemoryBars result={result} />
     {result.properties.length > 0 && <details class="spark-details">
-      <summary>Propiedades y justificación</summary>
+      <summary class="spark-summary">
+        <span>Propiedades y justificación</span>
+        <span class="spark-summary-pill">{result.properties.length}</span>
+      </summary>
       <div class="spark-table">
         <table>
           <thead><tr><th>Propiedad</th><th>Valor</th><th>Procedencia</th><th>Justificación</th></tr></thead>

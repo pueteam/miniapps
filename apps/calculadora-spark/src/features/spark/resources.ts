@@ -29,7 +29,7 @@ export const defaults: DimensionInput = {
   manager: 'kubernetes', mode: 'cluster', language: 'pyspark', budget: 'available', placement: 'shared',
   workers: 4, workerCpu: 16, workerGiB: 64, reserveCpu: '', reserveMiB: '', coordinatorCpu: '', coordinatorGiB: '',
   driverCores: 2, driverHeap: 2048, driverOverhead: '', driverFactor: '', driverRequest: '', clientPodMiB: '',
-  amCores: 1, amHeap: 512, amOverhead: '', executorCores: '', executorRequest: '', executorHeap: '',
+  amCores: '', amHeap: '', amOverhead: '', executorCores: '', executorRequest: '', executorHeap: '',
   executorOverhead: '', executorFactor: '', offHeap: '', pythonMemory: '', memoryMin: '', memoryStep: '',
   memoryMax: '', cpuMin: '', cpuStep: '', cpuMax: '', shuffleGiB: '', targetMiB: 128, instances: '',
   acceptedEstimate: false, allocation: 'static', dynamicMin: '', dynamicInitial: '', dynamicMax: '',

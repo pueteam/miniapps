@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { auditSparkDefaults, type AuditInput } from './audit';
 import { AuditPanel } from './AuditPanel';
 import { ClusterForm } from './ClusterForm';
+import { HelpModal } from './HelpModal';
 import { renderExports } from './export';
 import { MetricsPanel } from './MetricsPanel';
 import { defaults } from './resources';
@@ -34,6 +35,7 @@ export function SparkCalculator({ initialUrl = new URL(window.location.href), in
   const [input, setInput] = useState(() => initialInput ?? { ...defaults, ...shared.fields });
   const [linkStatus, setLinkStatus] = useState('');
   const [manualLink, setManualLink] = useState('');
+  const [helpOpen, setHelpOpen] = useState(false);
   const [view, setView] = useState<'dimension' | 'audit' | 'metrics'>('dimension');
   const [auditFields, setAuditFields] = useState<Omit<AuditInput, 'cluster'>>({ text: '' });
   const result = dimension(input);
@@ -84,6 +86,7 @@ export function SparkCalculator({ initialUrl = new URL(window.location.href), in
           <button type="button" class="btn btn-secondary" aria-pressed={view === 'metrics'} onClick={() => setView('metrics')}>Métricas</button>
         </div>
         <div class="spark-toolbar">
+          <button type="button" class="btn btn-secondary" onClick={() => setHelpOpen(true)}>? Cómo usar</button>
           {view === 'dimension' && <button type="button" class="btn btn-secondary" disabled={invalidLink} onClick={() => void share()}>Copiar enlace</button>}
           <button type="button" class="btn btn-tertiary" disabled={isPristine} onClick={reset}>Restablecer</button>
         </div>
@@ -97,13 +100,14 @@ export function SparkCalculator({ initialUrl = new URL(window.location.href), in
     {view === 'dimension' && linkStatus && <p role="status">{linkStatus}</p>}
     {view === 'dimension' && manualLink && <label class="spark-field">Enlace compartible<input readOnly value={manualLink} onFocus={(event) => event.currentTarget.select()} /></label>}
     {view === 'metrics' ? <div class="spark-single"><MetricsPanel /></div> : <div class="spark-layout">
-      <div class="spark-form"><ClusterForm {...form} audit={view === 'audit'} />{view === 'dimension' && <SizingFields {...form} />}</div>
+      <div class="spark-form"><ClusterForm {...form} audit={view === 'audit'} />{view === 'dimension' && <SizingFields {...form} result={result} />}</div>
       {audit ? <AuditPanel fields={auditFields} result={audit} onChange={setAuditFields} acceptedEstimate={input.acceptedEstimate}
         version={input.version} platform={input.platform}
         onEstimate={(acceptedEstimate) => setInput({ ...input, acceptedEstimate })} /> :
         <SizingResult result={result} exports={exports} invalidLink={invalidLink} acceptedEstimate={input.acceptedEstimate} version={input.version}
           onEstimate={(acceptedEstimate) => setInput({ ...input, acceptedEstimate })} />}
     </div>}
+    <HelpModal open={helpOpen} onClose={() => setHelpOpen(false)} />
   </div>;
 }
 
