@@ -6,17 +6,73 @@ import type { YarnQueueConfig } from './queue';
 export interface SparkVersionInfo {
   label: string;
   supportsMinOverhead: boolean;
+  supportsOverheadFactor: boolean;
+  supportsShuffleTracking: boolean;
   defaultShuffleTracking: boolean;
+  supportsK8sDynamic: boolean;
+  supportsAqe: boolean;
+  supportsDecommission: boolean;
   supportsGluten: boolean;
 }
 
 export const DEFAULT_SPARK_VERSION: SparkVersion = '3.5.7';
 
 export const SPARK_VERSIONS: Record<SparkVersion, SparkVersionInfo> = {
-  '3.3.2': { label: 'Spark 3.3.2', supportsMinOverhead: false, defaultShuffleTracking: false, supportsGluten: true },
-  '3.4.4': { label: 'Spark 3.4.4', supportsMinOverhead: false, defaultShuffleTracking: true, supportsGluten: true },
-  '3.5.7': { label: 'Spark 3.5.7', supportsMinOverhead: false, defaultShuffleTracking: true, supportsGluten: true },
-  '4.0.4': { label: 'Spark 4.0.4', supportsMinOverhead: true, defaultShuffleTracking: true, supportsGluten: false },
+  '2.4.8': {
+    label: 'Spark 2.4.8',
+    supportsMinOverhead: false,
+    supportsOverheadFactor: false,
+    supportsShuffleTracking: false,
+    defaultShuffleTracking: false,
+    supportsK8sDynamic: false,
+    supportsAqe: false,
+    supportsDecommission: false,
+    supportsGluten: false,
+  },
+  '3.3.2': {
+    label: 'Spark 3.3.2',
+    supportsMinOverhead: false,
+    supportsOverheadFactor: true,
+    supportsShuffleTracking: true,
+    defaultShuffleTracking: false,
+    supportsK8sDynamic: true,
+    supportsAqe: true,
+    supportsDecommission: true,
+    supportsGluten: true,
+  },
+  '3.4.4': {
+    label: 'Spark 3.4.4',
+    supportsMinOverhead: false,
+    supportsOverheadFactor: true,
+    supportsShuffleTracking: true,
+    defaultShuffleTracking: true,
+    supportsK8sDynamic: true,
+    supportsAqe: true,
+    supportsDecommission: true,
+    supportsGluten: true,
+  },
+  '3.5.7': {
+    label: 'Spark 3.5.7',
+    supportsMinOverhead: false,
+    supportsOverheadFactor: true,
+    supportsShuffleTracking: true,
+    defaultShuffleTracking: true,
+    supportsK8sDynamic: true,
+    supportsAqe: true,
+    supportsDecommission: true,
+    supportsGluten: true,
+  },
+  '4.0.4': {
+    label: 'Spark 4.0.4',
+    supportsMinOverhead: true,
+    supportsOverheadFactor: true,
+    supportsShuffleTracking: true,
+    defaultShuffleTracking: true,
+    supportsK8sDynamic: true,
+    supportsAqe: true,
+    supportsDecommission: true,
+    supportsGluten: false,
+  },
 };
 
 export const sparkVersions = Object.keys(SPARK_VERSIONS) as SparkVersion[];
@@ -154,7 +210,8 @@ export function normalizeSizingInput(input: DimensionInput): NormalizedResult {
   const driverCores = input.mode === 'cluster' ? required('driverCores', 'Cores del driver') : 1;
   const driverHeap = required('driverHeap', 'Heap del driver');
   const driverOverhead = input.mode === 'cluster' ? number('driverOverhead', 'Overhead del driver', 1, 0) : undefined;
-  const driverFactor = input.mode === 'cluster' && driverOverhead === undefined ? factor('driverFactor') : undefined;
+  const allowFactor = versionInfo.supportsOverheadFactor || isK8s;
+  const driverFactor = input.mode === 'cluster' && allowFactor && driverOverhead === undefined ? factor('driverFactor') : undefined;
   const driverMinimumOverhead = input.mode === 'cluster' && versionInfo.supportsMinOverhead && driverOverhead === undefined
     ? number('driverMinimumOverhead', 'Mínimo de overhead del driver', 1, 0) : undefined;
   const kubeDriverRequest = isK8s && (input.mode === 'cluster' || input.placement === 'shared' || input.placement === 'dedicated')
@@ -170,7 +227,7 @@ export function normalizeSizingInput(input: DimensionInput): NormalizedResult {
   const executorRequest = (isK8s ? podCpu('executorRequest') : undefined) ?? executorCores * 1000;
   const executorHeap = number('executorHeap', 'Heap del executor');
   const executorOverhead = number('executorOverhead', 'Overhead del executor', 1, 0);
-  const executorFactor = executorOverhead === undefined ? factor('executorFactor') : undefined;
+  const executorFactor = allowFactor && executorOverhead === undefined ? factor('executorFactor') : undefined;
   const executorMinimumOverhead = versionInfo.supportsMinOverhead && executorOverhead === undefined
     ? number('executorMinimumOverhead', 'Mínimo de overhead por executor', 1, 0) : undefined;
   const offHeap = number('offHeap', 'Off-heap', 1, 0) ?? 0;

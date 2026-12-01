@@ -88,7 +88,14 @@ function describeProperties(config: NormalizedSizingInput, memory: RequestResult
     add('spark.dynamicAllocation.enabled', 'false', 'manual', 'Asignación estática seleccionada.');
     add('spark.executor.instances', instances, input.instances === '' ? 'cluster-bound' : 'manual', 'Número de executors para el presupuesto y la ubicación declarados.');
   }
-  if (shuffle) add('spark.sql.shuffle.partitions', shuffle.partitions, 'heuristic', 'Particiones iniciales de shuffle antes de los ajustes de AQE.');
+  if (shuffle) add(
+    'spark.sql.shuffle.partitions',
+    shuffle.partitions,
+    'heuristic',
+    versionInfo.supportsAqe
+      ? 'Particiones iniciales de shuffle antes de los ajustes de AQE.'
+      : 'Particiones fijas de shuffle (Spark 2.4 no dispone de AQE).',
+  );
   return properties;
 }
 
@@ -167,7 +174,17 @@ function dimensionNormalized(config: NormalizedSizingInput): SizingResult {
   if (input.budget === 'total') issues.push(issue('theoretical-ceiling', 'info', 'Techo teórico tras las reservas declaradas. Descuenta las solicitudes existentes para estimar capacidad disponible.'));
   if (input.budget === 'vm') issues.push(issue('raw-vm', 'warning', 'Estimación desde una VM bruta. Verifica los recursos asignables del gestor.'));
   if (placement.kind === 'external') issues.push(issue('external-driver', 'info', 'El presupuesto del driver externo se comprueba fuera de esta calculadora.'));
-  if (input.manager === 'kubernetes') issues.push(issue('k8s-scope', 'info', 'Se supone que el presupuesto ya recoge otros pods. El cálculo excluye sidecars, overhead de RuntimeClass, cuotas y restricciones de colocación adicionales.'));
+  const versionInfo = sparkVersionInfo(input.version);
+  if (input.manager === 'kubernetes') {
+    issues.push(issue('k8s-scope', 'info', 'Se supone que el presupuesto ya recoge otros pods. El cálculo excluye sidecars, overhead de RuntimeClass, cuotas y restricciones de colocación adicionales.'));
+    if (!versionInfo.supportsK8sDynamic) {
+      issues.push(issue(
+        'spark2-k8s-experimental',
+        'warning',
+        'El soporte de Kubernetes en Spark 2.4 es experimental y no admite Dynamic Allocation. Verifica la imagen o considera Spark 3+.',
+      ));
+    }
+  }
   if (placement.kind === 'dedicated') issues.push(issue('declared-placement', 'info', 'Configura la colocación para que el coordinador use el nodo dedicado declarado.'));
   const effectiveCeiling = queue ? queue.burstCapacity : evaluated.capacity;
   const defaultStaticInstances = queue && queue.preemptionEnabled && queue.guaranteedCapacity > 0
@@ -197,7 +214,13 @@ function dimensionNormalized(config: NormalizedSizingInput): SizingResult {
   }
   const validAllocation = validInstances && !dynamic?.issues.length;
   const shuffle = recommendShuffle(config.shuffleMiB, config.targetMiB, (dynamic?.executorCeiling ?? instances) * config.executorCores);
-  if (shuffle?.warn) issues.push(issue('many-shuffle-partitions', 'warning', `${shuffle.partitions} particiones iniciales superan 20 veces los ${shuffle.slots} slots estimados, suponiendo un core por tarea. El shuffle puede tener más sobrecarga antes de la coalescencia.`));
+  if (shuffle?.warn) issues.push(issue(
+    'many-shuffle-partitions',
+    'warning',
+    versionInfo.supportsAqe
+      ? `${shuffle.partitions} particiones iniciales superan 20 veces los ${shuffle.slots} slots estimados, suponiendo un core por tarea. El shuffle puede tener más sobrecarga antes de la coalescencia.`
+      : `${shuffle.partitions} particiones superan 20 veces los ${shuffle.slots} slots estimados, suponiendo un core por tarea. Sin AQE en Spark 2.4, este valor queda fijo toda la etapa.`,
+  ));
 
   const status: ResultStatus = !validAllocation ? 'no-fit' : unknown.length && !input.acceptedEstimate ? 'indeterminate' : 'fits';
   return {

@@ -128,3 +128,91 @@ test('warns about stateful checkpoint immutability when streaming defines shuffl
   const result = dimension({ ...defaults, workload: 'streaming', shuffleGiB: 16 });
   expect(result.issues).toContainEqual(expect.objectContaining({ code: 'streaming-shuffle-checkpoint' }));
 });
+
+describe('Spark 2.4.8 profile', () => {
+  test('requires ESS on YARN, omits shuffle tracking, and blocks Kubernetes dynamic allocation', () => {
+    const yarnBase = {
+      ...defaults,
+      version: '2.4.8' as const,
+      manager: 'yarn' as const,
+      allocation: 'dynamic' as const,
+      acceptedEstimate: true,
+    };
+
+    const withTracking = dimension({ ...yarnBase, preservation: 'tracking' });
+    expect(withTracking.exportable).toBe(false);
+    expect(withTracking.issues).toContainEqual(expect.objectContaining({
+      code: 'unsupported-shuffle-tracking',
+      severity: 'error',
+    }));
+
+    const withEss = dimension({ ...yarnBase, preservation: 'ess', essConfirmed: true });
+    expect(withEss.status).toBe('fits');
+    const exported = renderExports({ ...yarnBase, preservation: 'ess', essConfirmed: true }, withEss);
+    expect(exported?.defaults).toContain('spark.shuffle.service.enabled=true');
+    expect(exported?.defaults).not.toContain('spark.dynamicAllocation.shuffleTracking.enabled');
+
+    const k8sDynamic = dimension({
+      ...defaults,
+      version: '2.4.8',
+      manager: 'kubernetes',
+      allocation: 'dynamic',
+    });
+    expect(k8sDynamic.exportable).toBe(false);
+    expect(k8sDynamic.issues).toContainEqual(expect.objectContaining({
+      code: 'unsupported-k8s-dynamic',
+      severity: 'error',
+    }));
+  });
+
+  test('ignores YARN overhead factors and accepts legacy overhead aliases during audit', () => {
+    const yarn24 = {
+      ...defaults,
+      version: '2.4.8' as const,
+      manager: 'yarn' as const,
+      acceptedEstimate: true,
+    };
+    expect(dimension({ ...yarn24, executorHeap: 4096, executorFactor: 0.5 }).memory?.overheadMiB).toBe(409);
+
+    const audited24 = auditSparkDefaults({
+      cluster: { ...yarn24, mode: 'cluster', placement: 'shared' },
+      assumeDefaults: false,
+      text: [
+        'spark.driver.cores 1',
+        'spark.driver.memory 2g',
+        'spark.yarn.driver.memoryOverhead 512',
+        'spark.executor.cores 4',
+        'spark.executor.memory 4g',
+        'spark.yarn.executor.memoryOverhead 1024',
+        'spark.memory.offHeap.enabled false',
+        'spark.executor.pyspark.memory 0',
+        'spark.dynamicAllocation.enabled false',
+        'spark.executor.instances 2',
+      ].join('\n'),
+    });
+    expect(audited24.fitStatus).toBe('fits');
+    expect(audited24.issues).toContainEqual(expect.objectContaining({
+      code: 'deprecated-yarn-overhead',
+      severity: 'info',
+    }));
+
+    const audited35 = auditSparkDefaults({
+      cluster: { ...defaults, version: '3.5.7', manager: 'yarn', acceptedEstimate: true },
+      assumeDefaults: true,
+      text: 'spark.executor.memory 4g\nspark.yarn.executor.memoryOverhead 1024\nspark.executor.instances 2',
+    });
+    expect(audited35.issues).toContainEqual(expect.objectContaining({
+      code: 'removed-yarn-overhead',
+      severity: 'warning',
+    }));
+  });
+
+  test('shares the version and rejects Gluten', () => {
+    const url = makeSizingUrl(new URL('https://example.test/miniapps/calculadora-spark/'), {
+      ...defaults,
+      version: '2.4.8',
+    });
+    expect(readSizingUrl(url).fields.version).toBe('2.4.8');
+    expect(dimension({ ...defaults, version: '2.4.8', engine: 'gluten', offHeap: 1024 }).exportable).toBe(false);
+  });
+});

@@ -4,7 +4,7 @@ export type Language = 'jvm' | 'pyspark';
 export type PlacementKind = 'shared' | 'dedicated' | 'accounted' | 'external';
 export type BudgetKind = 'available' | 'total' | 'vm';
 export type Numeric = number | string;
-export type SparkVersion = '3.3.2' | '3.4.4' | '3.5.7' | '4.0.4';
+export type SparkVersion = '2.4.8' | '3.3.2' | '3.4.4' | '3.5.7' | '4.0.4';
 
 export interface Resources {
   cpuMillis: number;

@@ -19,7 +19,8 @@ function formatPropMiB(raw: string | undefined, fallback: string): string {
 export function SizingFields(props: FormProps & { result?: SizingResult }) {
   const { input, onChange, result } = props;
   const version = input.version ?? DEFAULT_SPARK_VERSION;
-  const { supportsMinOverhead } = sparkVersionInfo(version);
+  const { supportsMinOverhead, supportsOverheadFactor, supportsShuffleTracking } = sparkVersionInfo(version);
+  const showOverheadFactor = supportsOverheadFactor || input.manager === 'kubernetes';
   const gluten = input.engine === 'gluten';
   const factorText = defaultOverheadFactor(input).toLocaleString('es-ES', { minimumFractionDigits: 2 });
   const autoInstances = propOf(result, 'spark.executor.instances')
@@ -47,7 +48,7 @@ export function SizingFields(props: FormProps & { result?: SizingResult }) {
   const advancedKeys: (keyof typeof input)[] = [
     ...(input.mode === 'cluster' ? ['driverOverhead'] as const : []),
     ...(input.mode === 'cluster' && input.driverOverhead === '' ? [
-      'driverFactor',
+      ...(showOverheadFactor ? ['driverFactor'] as const : []),
       ...(supportsMinOverhead ? ['driverMinimumOverhead'] as const : []),
     ] as (keyof typeof input)[] : []),
     ...(input.mode === 'cluster' && input.manager === 'kubernetes' ? ['driverRequest'] as const : []),
@@ -55,7 +56,7 @@ export function SizingFields(props: FormProps & { result?: SizingResult }) {
     ...(input.manager === 'kubernetes' ? ['executorRequest'] as const : []),
     'executorOverhead',
     ...(input.executorOverhead === '' ? [
-      'executorFactor',
+      ...(showOverheadFactor ? ['executorFactor'] as const : []),
       ...(supportsMinOverhead ? ['executorMinimumOverhead'] as const : []),
     ] as (keyof typeof input)[] : []),
     ...(!gluten ? ['offHeap'] as const : []),
@@ -90,18 +91,24 @@ export function SizingFields(props: FormProps & { result?: SizingResult }) {
                   spanFull
                   label="Preservación del shuffle"
                   help="preservation"
-                  value={input.preservation}
-                  options={[
-                    { value: 'tracking', label: 'Shuffle tracking' },
-                    { value: 'ess', label: 'External Shuffle Service (ESS)' },
-                  ]}
+                  value={supportsShuffleTracking ? input.preservation : 'ess'}
+                  options={supportsShuffleTracking
+                    ? [
+                        { value: 'tracking', label: 'Shuffle tracking' },
+                        { value: 'ess', label: 'External Shuffle Service (ESS)' },
+                      ]
+                    : [{ value: 'ess', label: 'ESS · obligatorio en Spark 2.4' }]}
                   onChange={(preservation) => onChange({ ...input, preservation })}
                 />
-                {input.preservation === 'ess' && <label class="spark-check">
+                {(input.preservation === 'ess' || !supportsShuffleTracking) && <label class="spark-check">
                   <input
                     type="checkbox"
                     checked={input.essConfirmed}
-                    onChange={(event) => onChange({ ...input, essConfirmed: event.currentTarget.checked })}
+                    onChange={(event) => onChange({
+                      ...input,
+                      preservation: 'ess',
+                      essConfirmed: event.currentTarget.checked,
+                    })}
                   />
                   ESS está instalado y habilitado
                 </label>}
@@ -183,8 +190,8 @@ export function SizingFields(props: FormProps & { result?: SizingResult }) {
           <AutoField {...props} field="driverOverhead" label="Overhead del driver" unit="MiB"
             autoDisplay={autoDriverOverhead} />
           {input.driverOverhead === '' && <>
-            <AutoField {...props} field="driverFactor" label="Factor de overhead del driver"
-              autoDisplay={`${factorText} (Spark ${version})`} />
+            {showOverheadFactor && <AutoField {...props} field="driverFactor" label="Factor de overhead del driver"
+              autoDisplay={`${factorText} (Spark ${version})`} />}
             {supportsMinOverhead && <AutoField {...props} field="driverMinimumOverhead"
               label="Mínimo overhead del driver" unit="MiB" autoDisplay="384 MiB" />}
           </>}
@@ -212,8 +219,8 @@ export function SizingFields(props: FormProps & { result?: SizingResult }) {
         <AutoField {...props} field="executorOverhead" label="Overhead por executor" help="overhead" unit="MiB"
           autoDisplay={autoExecOverhead} />
         {input.executorOverhead === '' && <>
-          <AutoField {...props} field="executorFactor" label="Factor de overhead por executor"
-            autoDisplay={`${factorText} (Spark ${version})`} />
+          {showOverheadFactor && <AutoField {...props} field="executorFactor" label="Factor de overhead por executor"
+            autoDisplay={`${factorText} (Spark ${version})`} />}
           {supportsMinOverhead && <AutoField {...props} field="executorMinimumOverhead"
             label="Mínimo overhead por executor" unit="MiB" autoDisplay="384 MiB" />}
         </>}

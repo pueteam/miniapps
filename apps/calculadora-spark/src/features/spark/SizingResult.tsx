@@ -38,7 +38,14 @@ export function SizingResult({ result, exports, invalidLink, acceptedEstimate, o
   ];
   const fit = result.fit;
   const knownYarnRulesMissing = result.issues.some((item) => item.code === 'unknown-yarn-rules');
-  const setupBlock = result.issues.find((item) => ['unconfirmed-ess', 'gluten-prerequisite', 'managed-yarn', 'autoscale-start'].includes(item.code));
+  const setupBlock = result.issues.find((item) => [
+    'unconfirmed-ess',
+    'gluten-prerequisite',
+    'managed-yarn',
+    'autoscale-start',
+    'unsupported-k8s-dynamic',
+    'unsupported-shuffle-tracking',
+  ].includes(item.code));
   const alerts = result.issues.filter((item) => item.severity !== 'info');
   const notes = result.issues.filter((item) => item.severity === 'info');
   let exportBlock = '';
@@ -135,7 +142,9 @@ export function SizingResult({ result, exports, invalidLink, acceptedEstimate, o
         </li>)}
       </ul>
     </details>}
-    {result.shuffle && <p class="spark-detail">AQE puede fusionar particiones durante la ejecución. Con <code>parallelismFirst=true</code>, prioriza el paralelismo al fusionarlas y el tamaño objetivo no gobierna por sí solo el resultado.</p>}
+    {result.shuffle && (sparkVersionInfo(version).supportsAqe
+      ? <p class="spark-detail">AQE puede fusionar particiones durante la ejecución. Con <code>parallelismFirst=true</code>, prioriza el paralelismo al fusionarlas y el tamaño objetivo no gobierna por sí solo el resultado.</p>
+      : <p class="spark-detail">Spark 2.4 no dispone de AQE: <code>spark.sql.shuffle.partitions</code> permanece fijo durante toda la ejecución.</p>)}
     <MemoryBars result={result} />
     {result.properties.length > 0 && <details class="spark-details">
       <summary class="spark-summary">

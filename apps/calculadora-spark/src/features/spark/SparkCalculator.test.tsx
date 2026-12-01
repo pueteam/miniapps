@@ -246,3 +246,23 @@ test('opens a shared automatic field in manual mode', () => {
   expect((screen.getByLabelText('Heap por executor') as HTMLInputElement).value).toBe('4096');
   expect(screen.queryByRole('button', { name: /Editar Heap por executor manualmente/i })).toBeNull();
 });
+
+test('shows a visual memory sizing verdict in metrics', () => {
+  render(<SparkCalculator initialUrl={localUrl} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Métricas' }));
+  fireEvent.input(screen.getByLabelText('JSON de métricas'), {
+    target: { value: 'SPARK_MEM_AUDIT {"role":"driver","peakHeapMiB":1420.5,"maxHeapMiB":20480}' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Analizar métricas' }));
+  expect(screen.getByText('Sobredimensionado')).toBeTruthy();
+  expect(screen.getByRole('progressbar', { name: 'Uso pico de heap en driver' })).toBeTruthy();
+  expect(screen.getAllByText(/2560 MiB/).length).toBeGreaterThan(0);
+});
+
+test('adapts the metrics collection guide to Spark 2.4.8', () => {
+  render(<SparkCalculator initialUrl={localUrl} initialInput={{ ...defaults, version: '2.4.8' }} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Métricas' }));
+  fireEvent.click(screen.getByText('Cómo obtener el consumo real de memoria (Spark 2.4.8)'));
+  expect(screen.getByText(/Java 8/)).toBeTruthy();
+  expect(screen.getByText(/peakMemoryMetrics/)).toBeTruthy();
+});

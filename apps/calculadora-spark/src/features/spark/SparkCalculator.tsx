@@ -99,7 +99,7 @@ export function SparkCalculator({ initialUrl = new URL(window.location.href), in
     </div>}
     {view === 'dimension' && linkStatus && <p role="status">{linkStatus}</p>}
     {view === 'dimension' && manualLink && <label class="spark-field">Enlace compartible<input readOnly value={manualLink} onFocus={(event) => event.currentTarget.select()} /></label>}
-    {view === 'metrics' ? <div class="spark-single"><MetricsPanel /></div> : <div class="spark-layout">
+    {view === 'metrics' ? <div class="spark-single"><MetricsPanel version={input.version} /></div> : <div class="spark-layout">
       <div class="spark-form"><ClusterForm {...form} audit={view === 'audit'} />{view === 'dimension' && <SizingFields {...form} result={result} />}</div>
       {audit ? <AuditPanel fields={auditFields} result={audit} onChange={setAuditFields} acceptedEstimate={input.acceptedEstimate}
         version={input.version} platform={input.platform}

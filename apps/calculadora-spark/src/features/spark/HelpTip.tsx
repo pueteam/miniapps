@@ -10,10 +10,10 @@ export const HELP_TOPICS = {
   maxWorkers: 'Define el rango de autoscaling de nodos. El arranque debe caber en el mínimo de workers; Dynamic Allocation escala executors pero no aprovisiona nodos por sí sola.',
   yarnQueue: 'En CapacityScheduler, un usuario alcanza hasta min(Máximo de cola, Efectiva × User Limit Factor). Con preemption activa, los executors por encima de la capacidad efectiva pueden ser desalojados.',
   executorRequest: 'Kubernetes coloca el pod usando el CPU request (admite millicores, ej. 2000m), mientras Spark planifica tareas concurrentes según spark.executor.cores.',
-  overhead: 'Memoria fuera del heap JVM (buffers nativos, SO, procesos Python). Si indicas un valor en MiB prevalece sobre el factor; en Kubernetes con PySpark el factor oficial es 0,40.',
+  overhead: 'Memoria fuera del heap JVM (buffers nativos, SO, procesos Python). Si indicas un valor en MiB prevalece sobre el factor; en Kubernetes con PySpark es 0,40 y en YARN Spark 2.4 es fijo (0,10).',
   offHeap: 'Reserva de memoria fuera del heap JVM para ejecución vectorizada o caché. Es obligatoria en Apache Gluten/Velox y se suma al tamaño total del contenedor.',
-  preservation: 'Dynamic Allocation necesita conservar los ficheros de shuffle al liberar executors: usa Shuffle Tracking (nativo en K8s y Spark 3.4+) o External Shuffle Service (ESS) confirmado en YARN.',
-  shuffle: 'Calcula ceil(shuffle / objetivo). AQE puede fusionar particiones en ejecución, pero con parallelismFirst=true prioriza mantener paralelismo sobre el tamaño objetivo.',
+  preservation: 'Dynamic Allocation necesita conservar los ficheros de shuffle al liberar executors: usa Shuffle Tracking (nativo en K8s y Spark 3.4+) o External Shuffle Service (ESS) en YARN (única opción en Spark 2.4).',
+  shuffle: 'Calcula ceil(shuffle / objetivo). En Spark 3+, AQE puede fusionar particiones (con parallelismFirst=true prioriza paralelismo); en Spark 2.4 el número queda fijo.',
 } as const;
 
 export type HelpTopic = keyof typeof HELP_TOPICS;

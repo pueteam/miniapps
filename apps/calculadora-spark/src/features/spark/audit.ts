@@ -9,6 +9,7 @@ const fields = {
   master: 'spark.master', mode: 'spark.submit.deployMode', queue: 'spark.yarn.queue',
   executorCores: 'spark.executor.cores', executorHeap: 'spark.executor.memory',
   executorOverhead: 'spark.executor.memoryOverhead', executorFactor: 'spark.executor.memoryOverheadFactor',
+  yarnExecutorOverhead: 'spark.yarn.executor.memoryOverhead', yarnDriverOverhead: 'spark.yarn.driver.memoryOverhead',
   executorMinimum: 'spark.executor.minMemoryOverhead', driverMinimum: 'spark.driver.minMemoryOverhead',
   executorRequest: 'spark.kubernetes.executor.request.cores', kubernetesFactor: 'spark.kubernetes.memoryOverheadFactor',
   offHeapEnabled: 'spark.memory.offHeap.enabled', offHeapSize: 'spark.memory.offHeap.size', pythonMemory: 'spark.executor.pyspark.memory',
@@ -27,6 +28,7 @@ export const auditKeys = Object.values(fields);
 const supportedKeys: ReadonlySet<string> = new Set(auditKeys);
 const resourceKeys: ReadonlySet<AuditKey> = new Set([
   fields.executorCores, fields.executorHeap, fields.executorOverhead, fields.executorRequest,
+  fields.yarnExecutorOverhead, fields.yarnDriverOverhead,
   fields.executorFactor, fields.executorMinimum, fields.kubernetesFactor, fields.offHeapSize,
   fields.offHeapEnabled, fields.pythonMemory, fields.driverCores, fields.driverHeap,
   fields.driverOverhead, fields.driverRequest, fields.driverFactor, fields.driverMinimum,
@@ -144,6 +146,12 @@ export function auditSparkDefaults(input: AuditInput): AuditResult {
   const missing = new Set<AuditKey>();
   const invalidKeys = new Set<AuditKey>();
   let physicalInvalid = false;
+  const canAssume = Boolean(
+    input.assumeDefaults
+    && !command?.external
+    && input.cluster.platform !== 'dataproc'
+    && input.cluster.platform !== 'emr',
+  );
 
   function read<T extends string | number | boolean>(
     key: AuditKey, parse: (raw: string) => T | undefined, fallback?: T, needed = false,
@@ -164,7 +172,7 @@ export function auditSparkDefaults(input: AuditInput): AuditResult {
           issues.push(issue('audit-invalid-property', 'error', `${key}: valor inválido.`));
         }
       }
-    } else if (input.assumeDefaults && !command?.external && input.cluster.platform !== 'dataproc' && input.cluster.platform !== 'emr' && fallback !== undefined) {
+    } else if (canAssume && fallback !== undefined) {
       value = fallback;
       source = 'spark-default';
     }
@@ -200,12 +208,59 @@ export function auditSparkDefaults(input: AuditInput): AuditResult {
   const executorCores = read(fields.executorCores, positive, 1, coresNeeded);
   const executorRequest = k8s ? read(fields.executorRequest, cpuRequest) : undefined;
   const executorOverhead = read(fields.executorOverhead, sparkMemory);
-  const executorMinimumOverhead = versionInfo.supportsMinOverhead && executorOverhead === undefined
+  const legacyYarnExecOverhead = read(fields.yarnExecutorOverhead, sparkMemory);
+  if (legacyYarnExecOverhead !== undefined) {
+    issues.push(issue(
+      versionInfo.supportsOverheadFactor ? 'removed-yarn-overhead' : 'deprecated-yarn-overhead',
+      versionInfo.supportsOverheadFactor ? 'warning' : 'info',
+      versionInfo.supportsOverheadFactor
+        ? 'spark.yarn.executor.memoryOverhead fue eliminada en Spark 3; Spark la ignorará. Usa spark.executor.memoryOverhead.'
+        : 'spark.yarn.executor.memoryOverhead está deprecada desde Spark 2.3; conviene migrar a spark.executor.memoryOverhead.',
+    ));
+  }
+  const effectiveExecutorOverhead = executorOverhead
+    ?? (!k8s && !versionInfo.supportsOverheadFactor ? legacyYarnExecOverhead : undefined);
+  const executorMinimumOverhead = versionInfo.supportsMinOverhead && effectiveExecutorOverhead === undefined
     ? read(fields.executorMinimum, sparkMemory, 384, true) : undefined;
   const declaredCalibration = defaultOverheadFactor(cluster);
-  const legacyFactor = k8s ? read(fields.kubernetesFactor, factor) : undefined;
-  const executorFactor = executorOverhead === undefined
-    ? read(fields.executorFactor, factor, legacyFactor ?? declaredCalibration, legacyFactor === undefined) ?? legacyFactor : undefined;
+  const driverOverhead = coordinatorDriver ? read(fields.driverOverhead, sparkMemory) : undefined;
+  const legacyYarnDriverOverhead = coordinatorDriver ? read(fields.yarnDriverOverhead, sparkMemory) : undefined;
+  if (legacyYarnDriverOverhead !== undefined) {
+    issues.push(issue(
+      versionInfo.supportsOverheadFactor ? 'removed-yarn-overhead' : 'deprecated-yarn-overhead',
+      versionInfo.supportsOverheadFactor ? 'warning' : 'info',
+      versionInfo.supportsOverheadFactor
+        ? 'spark.yarn.driver.memoryOverhead fue eliminada en Spark 3; Spark la ignorará. Usa spark.driver.memoryOverhead.'
+        : 'spark.yarn.driver.memoryOverhead está deprecada desde Spark 2.3; conviene migrar a spark.driver.memoryOverhead.',
+    ));
+  }
+  const effectiveDriverOverhead = driverOverhead
+    ?? (!k8s && !versionInfo.supportsOverheadFactor ? legacyYarnDriverOverhead : undefined);
+  const needsK8sLegacyFactor = k8s && !versionInfo.supportsOverheadFactor
+    && (effectiveExecutorOverhead === undefined || (coordinatorDriver && effectiveDriverOverhead === undefined));
+  const legacyFactor = k8s
+    ? read(fields.kubernetesFactor, factor, needsK8sLegacyFactor ? declaredCalibration : undefined, needsK8sLegacyFactor)
+    : undefined;
+  let executorFactor: number | undefined;
+  if (versionInfo.supportsOverheadFactor) {
+    executorFactor = effectiveExecutorOverhead === undefined
+      ? read(fields.executorFactor, factor, legacyFactor ?? declaredCalibration, legacyFactor === undefined) ?? legacyFactor
+      : undefined;
+  } else {
+    const rawExecFactor = read(fields.executorFactor, factor);
+    if (rawExecFactor !== undefined || invalidKeys.has(fields.executorFactor)) {
+      issues.push(issue(
+        'unsupported-overhead-factor',
+        'warning',
+        'spark.executor.memoryOverheadFactor se introdujo en Spark 3.3. En Spark 2.4 se ignora; usa spark.executor.memoryOverhead en MiB.',
+      ));
+    }
+    executorFactor = k8s && effectiveExecutorOverhead === undefined ? legacyFactor : undefined;
+    if (!k8s && effectiveExecutorOverhead === undefined && !canAssume
+        && !invalidKeys.has(fields.executorOverhead) && !invalidKeys.has(fields.yarnExecutorOverhead)) {
+      missing.add(fields.executorOverhead);
+    }
+  }
   const offHeapEnabled = read(fields.offHeapEnabled, bool, false, true);
   const offHeapSize = offHeapEnabled ? read(fields.offHeapSize, (raw) => sparkMemory(raw, 'b'), undefined, true) : 0;
   if (offHeapEnabled && offHeapSize === 0) {
@@ -217,11 +272,30 @@ export function auditSparkDefaults(input: AuditInput): AuditResult {
   const needsDriver = coordinatorDriver && (!k8s || driverRequest === undefined || driverRequest === '');
   const driverCores = coordinatorDriver ? read(fields.driverCores, positive, 1, needsDriver) : undefined;
   const driverHeap = coordinatorDriver ? read(fields.driverHeap, positiveMemory, 1024, true) : undefined;
-  const driverOverhead = coordinatorDriver ? read(fields.driverOverhead, sparkMemory) : undefined;
-  const driverMinimumOverhead = versionInfo.supportsMinOverhead && coordinatorDriver && driverOverhead === undefined
+  const driverMinimumOverhead = versionInfo.supportsMinOverhead && coordinatorDriver && effectiveDriverOverhead === undefined
     ? read(fields.driverMinimum, sparkMemory, 384, true) : undefined;
-  const driverFactor = coordinatorDriver && driverOverhead === undefined
-    ? read(fields.driverFactor, factor, legacyFactor ?? declaredCalibration, legacyFactor === undefined) ?? legacyFactor : undefined;
+  let driverFactor: number | undefined;
+  if (coordinatorDriver) {
+    if (versionInfo.supportsOverheadFactor) {
+      driverFactor = effectiveDriverOverhead === undefined
+        ? read(fields.driverFactor, factor, legacyFactor ?? declaredCalibration, legacyFactor === undefined) ?? legacyFactor
+        : undefined;
+    } else {
+      const rawDriverFactor = read(fields.driverFactor, factor);
+      if (rawDriverFactor !== undefined || invalidKeys.has(fields.driverFactor)) {
+        issues.push(issue(
+          'unsupported-overhead-factor',
+          'warning',
+          'spark.driver.memoryOverheadFactor se introdujo en Spark 3.3. En Spark 2.4 se ignora; usa spark.driver.memoryOverhead en MiB.',
+        ));
+      }
+      driverFactor = k8s && effectiveDriverOverhead === undefined ? legacyFactor : undefined;
+      if (!k8s && effectiveDriverOverhead === undefined && !canAssume
+          && !invalidKeys.has(fields.driverOverhead) && !invalidKeys.has(fields.yarnDriverOverhead)) {
+        missing.add(fields.driverOverhead);
+      }
+    }
+  }
   const amHeap = am ? read(fields.amHeap, positiveMemory, 512, true) : undefined;
   const amCores = am ? read(fields.amCores, positive, 1, true) : undefined;
   const amOverhead = am ? read(fields.amOverhead, sparkMemory) : undefined;
@@ -240,9 +314,9 @@ export function auditSparkDefaults(input: AuditInput): AuditResult {
       ...cluster, allocation: 'static', instances: '', shuffleGiB: '', targetMiB: defaults.targetMiB, workload: 'batch',
       executorMinimumOverhead, driverMinimumOverhead,
       executorCores: executorCores ?? 1, executorRequest: executorRequest ?? '', executorHeap,
-      executorOverhead: executorOverhead ?? '', executorFactor: executorFactor ?? '',
+      executorOverhead: effectiveExecutorOverhead ?? '', executorFactor: executorFactor ?? '',
       driverCores: driverCores ?? defaults.driverCores, driverHeap: driverHeap ?? defaults.driverHeap,
-      driverOverhead: driverOverhead ?? '', driverFactor: driverFactor ?? '', driverRequest: driverRequest ?? '',
+      driverOverhead: effectiveDriverOverhead ?? '', driverFactor: driverFactor ?? '', driverRequest: driverRequest ?? '',
       offHeap: offHeapSize ?? 0, pythonMemory: pythonMemory ?? 0, amHeap: amHeap ?? '',
       amCores: amCores ?? '', amOverhead: amOverhead ?? '',
     });
@@ -316,22 +390,49 @@ export function auditSparkDefaults(input: AuditInput): AuditResult {
         issues.push(issue('audit-start-over-capacity', 'warning', `El mínimo o inicio efectivo supera el techo de ${capacity} executors.`));
       }
     }
-    const tracking = read(fields.tracking, bool, versionInfo.defaultShuffleTracking);
-    const ess = read(fields.ess, bool, false);
-    const decommission = read(fields.decommission, bool, false);
-    const decommissionShuffle = read(fields.decommissionShuffle, bool, true);
-    const customPlugin = read(fields.plugin, (raw) => raw ? raw !== 'org.apache.spark.shuffle.sort.io.LocalDiskShuffleDataIO' : undefined, false);
-    if (tracking || (ess && !k8s && input.ess === 'enabled')) shuffleStatus = 'confirmed';
-    else if (ess && !k8s && input.ess !== 'disabled') {
-      shuffleStatus = 'indeterminate';
-      issues.push(issue('audit-ess-unknown', 'warning', 'La preservación del shuffle depende de ESS. Confirma que funciona en YARN.'));
-    } else if (tracking === undefined || (ess === undefined && !k8s)
-        || (decommission !== false && decommissionShuffle !== false) || customPlugin !== false) {
-      shuffleStatus = 'indeterminate';
-      issues.push(issue('audit-shuffle-indeterminate', 'warning', 'Faltan datos para comprobar el mecanismo de preservación del shuffle.'));
+    if (!versionInfo.supportsShuffleTracking) {
+      const rawTracking = read(fields.tracking, bool);
+      if (rawTracking) {
+        issues.push(issue(
+          'unsupported-shuffle-tracking',
+          'warning',
+          'spark.dynamicAllocation.shuffleTracking.enabled no existe en Spark 2.4; Dynamic Allocation requiere ESS en YARN.',
+        ));
+      }
+      const ess = read(fields.ess, bool, false);
+      if (k8s) {
+        shuffleStatus = 'invalid';
+        issues.push(issue('unsupported-k8s-dynamic', 'error', 'Spark 2.4 no soporta Dynamic Allocation en Kubernetes.'));
+      } else if (ess && input.ess === 'enabled') {
+        shuffleStatus = 'confirmed';
+      } else if (ess && input.ess !== 'disabled') {
+        shuffleStatus = 'indeterminate';
+        issues.push(issue('audit-ess-unknown', 'warning', 'La preservación del shuffle depende de ESS. Confirma que funciona en YARN.'));
+      } else if (ess === undefined) {
+        shuffleStatus = 'indeterminate';
+        issues.push(issue('audit-shuffle-indeterminate', 'warning', 'Falta confirmar spark.shuffle.service.enabled para comprobar ESS en Spark 2.4.'));
+      } else {
+        shuffleStatus = 'invalid';
+        issues.push(issue('audit-shuffle-missing', 'error', 'Dynamic Allocation en Spark 2.4 requiere External Shuffle Service (ESS) habilitado en YARN.'));
+      }
     } else {
-      shuffleStatus = 'invalid';
-      issues.push(issue('audit-shuffle-missing', 'error', 'Dynamic Allocation requiere un mecanismo compatible de preservación del shuffle.'));
+      const tracking = read(fields.tracking, bool, versionInfo.defaultShuffleTracking);
+      const ess = read(fields.ess, bool, false);
+      const decommission = read(fields.decommission, bool, false);
+      const decommissionShuffle = read(fields.decommissionShuffle, bool, true);
+      const customPlugin = read(fields.plugin, (raw) => raw ? raw !== 'org.apache.spark.shuffle.sort.io.LocalDiskShuffleDataIO' : undefined, false);
+      if (tracking || (ess && !k8s && input.ess === 'enabled')) shuffleStatus = 'confirmed';
+      else if (ess && !k8s && input.ess !== 'disabled') {
+        shuffleStatus = 'indeterminate';
+        issues.push(issue('audit-ess-unknown', 'warning', 'La preservación del shuffle depende de ESS. Confirma que funciona en YARN.'));
+      } else if (tracking === undefined || (ess === undefined && !k8s)
+          || (decommission !== false && decommissionShuffle !== false) || customPlugin !== false) {
+        shuffleStatus = 'indeterminate';
+        issues.push(issue('audit-shuffle-indeterminate', 'warning', 'Faltan datos para comprobar el mecanismo de preservación del shuffle.'));
+      } else {
+        shuffleStatus = 'invalid';
+        issues.push(issue('audit-shuffle-missing', 'error', 'Dynamic Allocation requiere un mecanismo compatible de preservación del shuffle.'));
+      }
     }
   } else if (enabled === false && capacity !== undefined) {
     if (instances === 0 || (instances !== undefined && instances > capacity)) {

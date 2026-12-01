@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import type { DimensionInput, Issue, Numeric, PlacementKind } from './types';
-import { DEFAULT_SPARK_VERSION, SPARK_VERSIONS, sparkVersions } from './resources';
+import { DEFAULT_SPARK_VERSION, SPARK_VERSIONS, sparkVersionInfo, sparkVersions } from './resources';
 import { parseYarnQueueText } from './queue';
 import { HelpTip, type HelpTopic } from './HelpTip';
 import { SegmentedField } from './SegmentedField';
@@ -103,6 +103,12 @@ const PLACEMENT_SHORT: Record<PlacementKind, string> = {
   external: 'Externo',
 };
 
+const defaultPreservation = (
+  version?: DimensionInput['version'],
+  manager?: DimensionInput['manager'],
+): DimensionInput['preservation'] =>
+  !sparkVersionInfo(version).supportsShuffleTracking && manager === 'yarn' ? 'ess' : 'tracking';
+
 export function ClusterForm(props: FormProps & { audit?: boolean }) {
   const { input, onChange, issues, audit } = props;
   const isK8s = input.manager === 'kubernetes';
@@ -197,7 +203,7 @@ export function ClusterForm(props: FormProps & { audit?: boolean }) {
           ...input,
           manager,
           placement: input.placement === 'external' && manager === 'yarn' ? 'shared' : input.placement,
-          preservation: 'tracking',
+          preservation: defaultPreservation(input.version, manager),
           essConfirmed: false,
         })}
       />
@@ -298,7 +304,22 @@ export function ClusterForm(props: FormProps & { audit?: boolean }) {
         <span class="spark-summary-pill">{platformBadge}</span>
       </summary>
       <div class="spark-fields">
-        <OptionFieldView {...props} input={{ ...input, version }} field="version" label="Versión de Spark" options={versionOptions} />
+        <OptionFieldView
+          {...props}
+          input={{ ...input, version }}
+          field="version"
+          label="Versión de Spark"
+          options={versionOptions}
+          onChange={(next) => {
+            const capabilities = sparkVersionInfo(next.version);
+            onChange({
+              ...next,
+              preservation: !capabilities.supportsShuffleTracking && next.manager === 'yarn' ? 'ess' : next.preservation,
+              essConfirmed: !capabilities.supportsShuffleTracking ? next.essConfirmed : false,
+              engine: capabilities.supportsGluten ? next.engine : 'spark',
+            });
+          }}
+        />
         <OptionFieldView {...props} input={{ ...input, platform }}
           field="platform"
           label="Plataforma"
@@ -306,7 +327,7 @@ export function ClusterForm(props: FormProps & { audit?: boolean }) {
             ...next,
             manager: 'yarn',
             placement: next.placement === 'external' ? 'shared' : next.placement,
-            preservation: 'tracking',
+            preservation: defaultPreservation(next.version, 'yarn'),
             essConfirmed: false,
           })}
           options={[
@@ -325,7 +346,9 @@ export function ClusterForm(props: FormProps & { audit?: boolean }) {
           <SegmentedField
             label="Motor"
             value={engine}
-            options={[{ value: 'spark', label: 'Spark' }, { value: 'gluten', label: 'Gluten · Velox' }]}
+            options={sparkVersionInfo(version).supportsGluten
+              ? [{ value: 'spark', label: 'Spark' }, { value: 'gluten', label: 'Gluten · Velox' }]
+              : [{ value: 'spark', label: 'Spark' }]}
             onChange={(nextEngine) => onChange({ ...input, engine: nextEngine })}
           />
           <AutoField {...props} field="maxWorkers" label="Máximo de workers (autoscale)" help="maxWorkers"
